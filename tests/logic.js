@@ -17,7 +17,7 @@ const tests = {
   '難度越高每分鐘經驗值越多'() { const x = boot(); const g = id => x.gainOf(x.actOf(id), 30, false).base; assert(g('walk') < g('bike') && g('bike') < g('climb') && g('climb') < g('run') && g('run') < g('hiit')); assert.equal(g('run'), 75); },
   '每 500 ml 給一次到目標為止，水量持續累計，復原會扣回'() {
     const x = boot(), n = () => x.S.logs.filter(l => l.act === 'water').length;
-    x.drink(250); assert.equal(n(), 0); x.drink(250); assert.equal(n(), 1); assert.equal(x.total(), 10); for (let i = 0; i < 5; i++) x.drink(500);
+    x.drink(250); assert.equal(n(), 0); x.drink(250); assert.equal(n(), 1); assert.equal(x.total(), 5); for (let i = 0; i < 5; i++) x.drink(500);
     assert.equal(x.waterMl(), 3000); assert.equal(n(), 4); x.drink(-500); assert.equal(n(), 4); x.drink(-1000); assert.equal(n(), 3); x.removeLog(x.S.logs[0].id); assert.equal(x.waterMl(), 1000); assert.equal(n(), 2);
     x.S.goal = 3000; x.drink(2000); assert.equal(n(), 6); x.S.goal = 1000; x.drink(500); assert.equal(n(), 6);
   },
@@ -68,6 +68,14 @@ const tests = {
     x.S.weight['2026-12-20'] = 60; assert.equal(x.burnOf('2026-12-20').total, 1845); assert.equal(x.burnOf(day), null); assert.equal(x.burnOf('2026-12-21'), null); x.S.weight[day] = 60; x.award(x.actOf('run'), { min: 30 }); x.award(x.actOf('homework'), { min: 60 }); assert.equal(x.burnOf(day).total, 2040); assert.equal(x.burnOf('2026-12-24'), null);
     x.S.weight[day] = 70; assert.equal(x.burnOf(day).total, Math.round(1637.5 * 1.2 + 6.5 * 70 * .5)); x.S.body.sex = 'f'; assert.equal(Math.round(x.burnOf(day).bmr), 1472);
     const b = x.normalise({ logs: [], body: { h: 999, by: 1, sex: 'x', life: 9, ex: 30 } }).body; assert.equal([b.h, b.by, b.sex, b.life, b.ex].join(), '0,0,,1.2,30'); x.A.goal(); x.A.gsave(); assert.equal(x.S.body.h, 170);
+  },
+  '沒喝含糖、沒吃消夜、沒吃點心：含連續加成都在 5～10 分'() {
+    const x = boot(), ids = ['nosugar', 'nonight', 'nosnack']; for (const id of ids) { const a = x.actOf(id); assert.equal(a.cat + a.type, 'healthcheck'); assert.equal(x.gainOf(a).exp, 8); }
+    for (let i = 1; i < 15; i++) x.S.logs.push({ id: 'd' + i, t: T0 - i * DAY, day: x.dayOf(T0 - i * DAY), act: 'walk', cat: 'move', name: '散步', min: 30, exp: 0 }); assert.equal(x.streakPct(), 20); for (const id of ids) assert.equal(x.gainOf(x.actOf(id)).exp, 10); assert.equal(x.gainOf(x.actOf('sleep6')).base, 20);
+  },
+  '程式、音樂、寫作已移除，舊紀錄和經驗值保留'() {
+    const x = boot(); for (const id of ['code', 'music', 'write']) assert.equal(x.actOf(id), undefined);
+    const s = x.normalise({ logs: [{ id: '1', t: T0, day: '2026-12-25', act: 'music', cat: 'study', name: '音樂', min: 25, exp: 60 }], favs: ['music', 'homework'], custom: [] }); assert.equal(s.favs.join().includes('music'), false); x.S = s; assert.equal(x.total(), 60); assert.equal(x.trendData().list[0].name, '音樂'); assert.equal(x.sumData('focus').total, 25);
   },
   '每日消耗：171 公分、20 歲、55.4 公斤'() {
     const x = boot(), d = x.today(); x.S.weight[d] = 55.4; const t = [1.2, 1.375, 1.55].map(life => { Object.assign(x.S.body, { h: 171, by: 2006, sex: 'm', life }); return x.burnOf(d); }); assert.equal(t[1].bmr, 1527.75); assert.equal(t.map(b => b.total).join(), '1833,2101,2368');

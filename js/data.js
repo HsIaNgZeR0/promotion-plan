@@ -11,13 +11,15 @@ const CATS = {
 const RATE  = [0, 1, 1.5, 2, 2.5, 3];
 const CHECK = [0, 10, 15, 20, 30, 40];
 
+const checkExp = a => a.exp || CHECK[a.diff];     // 打卡活動可用 exp 直接指定分數，不照難度
+
 const FOCUS_BONUS = 20;      // 專注模式加成 %
 const STREAK_STEP = 2;       // 連續每多一天加成 %
 const STREAK_MAX = 20;       // 連續加成上限 %
 const DAY_START = 4;         // 每日凌晨 4 點換日
 const MIN_MINUTES = 5;       // 計時至少滿幾分鐘才給經驗值
 const WATER_UNIT = 500;      // 一瓶 500 ml，每喝滿一瓶給一次經驗值，給到每日目標為止
-const WATER_EXP = 10;
+const WATER_EXP = 5;
 const WATER_GOAL = 2000;     // 預設每日目標
 // 飲水目標估算：體重 × 30～35 ml（一般／天熱或容易流汗），運動中每 20 分鐘再補 200 ml
 // 來源：Heho 健康 2026/06/26（n.yam.com/Article/20260626569549），適用一般健康成人
@@ -37,16 +39,18 @@ const RANKS = [[1, '見習'], [5, '正式'], [10, '熟練'], [20, '資深'], [35
 
 // type：water 補水／weight 體重／food 熱量／timer 計時／check 打卡
 const ACTS = [
-  { id: 'water', cat: 'health', type: 'water', name: '喝水', diff: 2, icon: 'drop', note: '每喝滿 500 ml 獲得一次經驗值，到每日目標為止，超過的水量照樣累計。請分次喝，一小時內不要超過 1 公升。' },
+  { id: 'water', cat: 'health', type: 'water', name: '喝水', diff: 1, icon: 'drop', note: '每喝滿 500 ml 獲得一次經驗值，到每日目標為止，超過的水量照樣累計。請分次喝，一小時內不要超過 1 公升。' },
   { id: 'weight', cat: 'health', type: 'weight', name: '早晨體重', diff: 1, icon: 'scale', note: '起床上完廁所、吃早餐前量，每天的數字比較好比較。' },
   { id: 'food', cat: 'health', type: 'food', name: '飲食熱量', diff: 1, icon: 'food', note: '' },
   { id: 'sleep6', cat: 'health', type: 'check', name: '昨晚睡滿 6 小時', diff: 3, icon: 'clock', note: '起床後打卡。' },
   { id: 'bed1', cat: 'health', type: 'check', name: '昨晚 1 點前就寢', diff: 3, icon: 'moon', note: '起床後打卡。' },
   { id: 'veg', cat: 'health', type: 'check', name: '吃足蔬菜水果', diff: 2, icon: 'leaf', note: '大約三份蔬菜、兩份水果。' },
-  { id: 'nosugar', cat: 'health', type: 'check', name: '今天沒喝含糖飲料', diff: 3, icon: 'cup', note: '一天快結束時再打卡。' },
+  { id: 'nosugar', cat: 'health', type: 'check', name: '沒喝含糖飲料', diff: 1, exp: 8, icon: 'cup', note: '一天快結束時再打卡。' },
+  { id: 'nonight', cat: 'health', type: 'check', name: '沒吃消夜', diff: 1, exp: 8, icon: 'nobowl', note: '睡前再打卡，凌晨 4 點前都算今天。' },
+  { id: 'nosnack', cat: 'health', type: 'check', name: '沒吃點心', diff: 1, exp: 8, icon: 'nocake', note: '一天快結束時再打卡。' },
 
   { id: 'walk', met: 3.5, cat: 'move', type: 'timer', name: '散步', diff: 1, min: 30, icon: 'walk', note: '' },
-  { id: 'stretch', met: 2.3, cat: 'move', type: 'timer', name: '伸展、瑜伽', diff: 2, min: 15, icon: 'stretch', note: '' },
+  { id: 'stretch', met: 2.3, cat: 'move', type: 'timer', name: '伸展、瑜伽', diff: 1, min: 15, icon: 'stretch', note: '' },
   { id: 'bike', met: 4, cat: 'move', type: 'timer', name: '騎腳踏車', diff: 2, min: 30, icon: 'bike', note: '' },
   { id: 'climb', met: 5.3, cat: 'move', type: 'timer', name: '爬坡、登山', diff: 3, min: 30, icon: 'climb', note: '' },
   { id: 'ball', met: 5.5, cat: 'move', type: 'timer', name: '打球', diff: 3, min: 60, icon: 'ball', note: '籃球、羽球、排球、桌球都算。' },
@@ -60,13 +64,10 @@ const ACTS = [
   { id: 'draw', cat: 'study', type: 'timer', name: '繪圖', diff: 3, min: 25, icon: 'brush', lock: true, note: '' },
   { id: 'reading', cat: 'study', type: 'timer', name: '閱讀', diff: 2, min: 30, icon: 'book', note: '用這支手機看電子書時，請先關閉專注模式。' },
   { id: 'lang', cat: 'study', type: 'timer', name: '語言', diff: 3, min: 25, icon: 'talk', lock: true, note: '' },
-  { id: 'code', cat: 'study', type: 'timer', name: '程式', diff: 3, min: 25, icon: 'code', lock: true, note: '' },
-  { id: 'music', cat: 'study', type: 'timer', name: '音樂', diff: 3, min: 25, icon: 'music', lock: true, note: '' },
-  { id: 'write', cat: 'study', type: 'timer', name: '寫作', diff: 3, min: 25, icon: 'diary', lock: true, note: '' },
   { id: 'learn', cat: 'study', type: 'timer', name: '其他學習', diff: 3, min: 25, icon: 'target', lock: true, note: '' }
 ];
 // 舊版資料對應：「專注學習：課業」這類紀錄與已移除的分類
-const OLD_TOPIC = { 課業: 'homework', 繪畫: 'draw', 語言: 'lang', 程式: 'code', 音樂: 'music', 寫作: 'write', 其他: 'learn' };
+const OLD_TOPIC = { 課業: 'homework', 繪畫: 'draw', 語言: 'lang', 程式: 'learn', 音樂: 'learn', 寫作: 'learn', 其他: 'learn' };
 const OLD_CAT = { read: 'study', life: 'health' };
 const DEFAULT_FAVS = ['water', 'weight', 'food', 'sleep6', 'walk', 'homework', 'reading'];
 
@@ -76,6 +77,8 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.5"/>',
   moon: '<path d="M19.5 14.5A8.2 8.2 0 1 1 9.8 4a6.6 6.6 0 0 0 9.7 10.5z"/>',
   leaf: '<path d="M5 19C3.500 10 10 4 20 4c.5 10-5.500 16.500-15 15zM5 19l9-9"/>',
+  nobowl: '<path d="M4 11h16a8 8 0 0 1-16 0zM9.500 8c0-2 1.500-2 1.500-4M14 8c0-2 1.500-2 1.500-4M4 21L20 5"/>',
+  nocake: '<path d="M6.500 12.500h11L16 20.500H8zM6.500 12.500a3 3 0 0 1 1-5.800 4.500 4.500 0 0 1 9 0 3 3 0 0 1 1 5.800M4 21L20 5"/>',
   cup: '<path d="M6 8h12M7 8l1.200 12h7.600L17 8M12.500 8L14 3h3M4 21L20 5"/>',
   scale: '<path d="M3.500 4h17v16h-17zM7.500 11.500a4.500 4.500 0 0 1 9 0zM12 11.500l1.800-2.800"/>',
   walk: '<circle cx="13" cy="4" r="1.800"/><path d="M12.500 8L11 14l3.500 3 .8 4.500M11 14l-1.200 3.500L7 21.500M12.500 8L8.500 10.500 8 13.500M12.500 8l2 3.500 3 1"/>',

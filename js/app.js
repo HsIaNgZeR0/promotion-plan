@@ -109,7 +109,7 @@ const lastKg = (before = '9999') => { const d = Object.keys(S.weight).filter(k =
 const kgText = v => v.toFixed(1);
 
 function gainOf(a, min, focus) {
-  const base = a.type === 'water' ? WATER_EXP : a.type === 'timer' ? Math.round(RATE[a.diff] * min) : CHECK[a.diff];
+  const base = a.type === 'water' ? WATER_EXP : a.type === 'timer' ? Math.round(RATE[a.diff] * min) : checkExp(a);
   const fb = focus ? Math.round(base * FOCUS_BONUS / 100) : 0, sb = Math.round(base * streakPct() / 100);
   return { base, fb, sb, exp: base + fb + sb };
 }
@@ -273,23 +273,21 @@ function actRow(a) {
     const ml = waterMl(); f = ml / S.goal; meta = `${ml} / ${S.goal} ml`; exp = gainOf(a).exp; sub = `每 ${WATER_UNIT} ml`;
     btn = '+' + S.cup; label = `喝水加 ${S.cup} ml`;
   } else if (a.type === 'weight') {
-    const kg = S.weight[today()], last = lastKg(today()); f = kg ? 1 : 0; meta = kg ? `今天 ${kgText(kg)} kg` : last ? `上次 ${kgText(last)} kg` : ''; exp = logs.length ? logs[0].exp : gainOf(a).exp; sub = '每天一次';
+    const kg = S.weight[today()], last = lastKg(today()); f = kg ? 1 : 0; meta = kg ? `${kgText(kg)} kg` : last ? `上次 ${kgText(last)} kg` : ''; exp = logs.length ? logs[0].exp : gainOf(a).exp; sub = '';
     btn = ico(kg ? 'check' : 'pencil'); label = kg ? '修改今天的體重' : '記錄今天的體重';
   } else if (a.type === 'food') {
-    const k = eaten(today()); f = k ? 1 : 0; meta = k ? `今天 ${nf(k)} 大卡` : ''; exp = logs.length ? logs[0].exp : gainOf(a).exp; sub = '每天一次';
+    const k = eaten(today()); f = k ? 1 : 0; meta = k ? `${nf(k)} 大卡` : ''; exp = logs.length ? logs[0].exp : gainOf(a).exp; sub = '';
     btn = ico('plus'); label = '加入餐點熱量';
   } else if (a.type === 'check') {
-    f = logs.length; meta = logs.length ? '今天已完成' : ''; exp = logs.length ? logs[0].exp : gainOf(a).exp; sub = '每天一次';
+    f = logs.length; meta = logs.length ? '已完成' : ''; exp = logs.length ? logs[0].exp : gainOf(a).exp; sub = '';
     btn = ico('check'); label = (logs.length ? '取消' : '完成') + a.name;
   } else {
     const min = S.last[a.id] ? S.last[a.id].min : a.min, focus = focusOf(a);
     f = mins / min; meta = mins ? `今天 ${mins} 分` : ''; exp = gainOf(a, min, focus).exp; sub = min + ' 分鐘';
     btn = ico('play'); label = running ? '回到計時' : '開始' + a.name;
   }
-  return `<div class="row ${f >= 1 ? 'done' : f > 0 ? 'part' : ''}" style="--f:${clamp(f, 0, 1) * 100}%">
-    <button class="row-main" data-a="open" data-id="${esc(a.id)}">${ico(a.icon)}
-      <span class="row-txt"><span class="row-name">${esc(a.name)}</span><span class="row-meta">${diffBars(a.diff)}${meta}</span></span>
-      <span class="row-exp">+${exp}<small>${sub}</small></span></button>
+  return `<div class="row cell ${f >= 1 ? 'done' : f > 0 ? 'part' : ''}" style="--f:${clamp(f, 0, 1) * 100}%">
+    <button class="row-main" data-a="open" data-id="${esc(a.id)}"><span class="row-txt"><span class="row-name">${esc(a.name)}</span><span class="row-meta"><b>+${exp}</b>${meta || sub}</span></span></button>
     <button class="row-act" data-a="quick" data-id="${esc(a.id)}" aria-label="${esc(label)}">${btn}</button></div>`;
 }
 
@@ -299,12 +297,11 @@ function bottles() {
   const ml = waterMl(), n = Math.max(S.goal / WATER_UNIT, Math.ceil(ml / WATER_UNIT));
   return `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="bt-c"><path d="M10 8.500h6v4.500l6.500 6.500v35h-19v-35L10 13z"/></clipPath></svg><span class="bts ${n > 6 ? 'many' : ''}">${[...Array(n)].map((_, i) => bottle(clamp(ml / WATER_UNIT - i, 0, 1))).join('')}</span>`;
 }
-const waterLeft = () => { const d = S.goal - waterMl(); return d > 0 ? `還差 ${d} ml` : d ? `已達標，多喝 ${-d} ml` : '已達標'; };
+const waterLeft = () => { const d = S.goal - waterMl(); return d > 0 ? `還差 ${d} ml` : d ? `達標，多喝 ${-d} ml` : '已達標'; };
 function waterCard() {
   const ml = waterMl();
-  return `<section class="water"><div class="w-top"><h2>喝水</h2><button data-a="goal">目標 ${S.goal} ml${ico('right')}</button></div>
-    <button class="w-bts" data-a="open" data-id="water" aria-label="今天已喝 ${ml} ml，${waterLeft()}">${bottles()}</button>
-    <div class="w-bot"><p><b>${ml}</b> ml<span>${waterLeft()}</span></p><button class="w-min" data-a="drink" data-n="-${S.cup}" aria-label="減 ${S.cup} ml" ${ml ? '' : 'disabled'}>−</button><button class="w-add" data-a="drink" data-n="${S.cup}">+${S.cup}</button></div></section>`;
+  return `<section class="water"><div class="w-top"><h2>喝水</h2><p><b>${ml}</b> ml<span>${waterLeft()}</span></p><button data-a="goal" aria-label="每日目標 ${S.goal} ml，點一下修改">目標 ${S.goal}${ico('right')}</button></div>
+    <div class="w-bot"><button class="w-bts" data-a="open" data-id="water" aria-label="今天已喝 ${ml} ml，${waterLeft()}">${bottles()}</button><button class="w-min" data-a="drink" data-n="-${S.cup}" aria-label="減 ${S.cup} ml" ${ml ? '' : 'disabled'}>−</button><button class="w-add" data-a="drink" data-n="${S.cup}">+${S.cup}</button></div></section>`;
 }
 
 const mealName = m => (MEALS.find(x => x[0] === m) || [0, '未分類'])[1];
@@ -313,13 +310,17 @@ const mealNow = () => { const d = new Date(), h = d.getHours() + d.getMinutes() 
 const mealsOf = d => [...MEALS.map(x => x[0]), ''].map(m => ({ m, l: (S.food[d] || []).filter(x => (x.m || '') === m) })).filter(x => x.l.length).map(x => ({ ...x, k: sumBy(x.l, y => y.k) }));
 const defName = v => v < 0 ? '盈餘' : '赤字';
 // 缺身體資料或當天體重時，帶使用者去補
-const burnName = d => d === today() ? '全天預估消耗' : '預估消耗', defLabel = (d, v) => (d === today() ? '目前' : '熱量') + defName(v);
+const burnName = d => d === today() ? '全天消耗' : '預估消耗', defLabel = (d, v) => (d === today() ? '目前' : '熱量') + defName(v);
 const burnAsk = d => bodyOk() ? { a: `data-a="weigh" data-k="${d}"`, t: '記錄早晨體重' } : { a: 'data-a="body"', t: '填寫身體資料' };
+// 五餐按鈕：主畫面和紀錄共用；沒有餐別的舊資料多一格
+function mealBtns(d) {
+  const by = Object.fromEntries(mealsOf(d).map(x => [x.m, x.k])), l = by[''] ? [...MEALS, ['', '未分類']] : MEALS;
+  return `<div class="meals" style="--n:${l.length}">${l.map(([m, n]) => `<button data-a="food" data-k="${d}" data-m="${m}" class="${by[m] ? 'on' : ''}" aria-label="${n}，${by[m] ? nf(by[m]) + ' 大卡' : '尚未記錄'}">${n}${by[m] ? `<b>${nf(by[m])}</b>` : ico('plus')}</button>`).join('')}</div>`;
+}
 function foodCard() {
-  const d = today(), e = eaten(d), v = deficit(d), by = Object.fromEntries(mealsOf(d).map(x => [x.m, x.k])), ask = burnAsk(d);
-  return `<section class="fcard"><div class="w-top"><h2>熱量<small>大卡</small></h2><button data-a="tkcal">赤字趨勢${ico('right')}</button></div>
-    <div class="meals">${MEALS.map(([m, n]) => `<button data-a="food" data-k="${d}" data-m="${m}" class="${by[m] ? 'on' : ''}" aria-label="${n}，${by[m] ? nf(by[m]) + ' 大卡' : '尚未記錄'}">${n}${by[m] ? `<b>${nf(by[m])}</b>` : ico('plus')}</button>`).join('')}</div>
-    ${e ? `<div class="f-bot"><p>吃進<b>${nf(e)}</b></p>${v === null ? `<button ${ask.a}>${bodyOk() ? '記錄體重看赤字' : '填身體資料看赤字'}${ico('right')}</button>` : `<p>目前${defName(v)}<b>${nf(Math.abs(v))}</b><small>以全天消耗計算</small></p>`}</div>` : ''}</section>`;
+  const d = today(), e = eaten(d), b = burnOf(d), v = deficit(d, b), ask = burnAsk(d);
+  return `<section class="fcard"><div class="w-top"><h2>熱量<small>大卡</small></h2><button data-a="tkcal">赤字趨勢${ico('right')}</button></div>${mealBtns(d)}
+    ${e ? `<div class="f-bot"><p>吃進<b>${nf(e)}</b></p>${v === null ? `<button ${ask.a}>${bodyOk() ? '記錄體重看赤字' : '填身體資料看赤字'}${ico('right')}</button>` : `<p>全天消耗<b>${nf(b.total)}</b></p><p>目前${defName(v)}<b>${nf(Math.abs(v))}</b></p>`}</div>` : ''}</section>`;
 }
 
 function viewHome() {
@@ -328,13 +329,13 @@ function viewHome() {
   const [card, fcard] = ['water', 'food'].map(id => S.favs.includes(id) && !S.hidden.includes(id));
   const list = vis.filter(a => ui.filter === 'fav' ? S.favs.includes(a.id) && !(card && a.id === 'water') && !(fcard && a.id === 'food') : ui.filter === 'all' || a.cat === ui.filter);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const groups = Object.keys(CATS).map(c => [c, list.filter(a => a.cat === c)]).filter(g => g[1].length);
-  return `<div class="strip"><div>連續行動<b>${k.s} 天</b></div><div>今天獲得<b>${gained} EXP</b></div><div>連續加成<b>+${pct}%</b></div></div>
+  const groups = ui.filter === 'all' ? Object.keys(CATS).map(c => [c, list.filter(a => a.cat === c)]).filter(g => g[1].length) : list.length ? [['', list]] : [];
+  return `<div class="strip"><div>連續<b>${k.s} 天</b></div><div>今天<b>+${gained} EXP</b></div><div>加成<b>+${pct}%</b></div></div>
   ${!standalone && !S.tipOff ? `<div class="tip"><button data-a="install">加入手機主畫面，就能像 App 一樣開啟</button><button data-a="tipoff" aria-label="關閉提示">${ico('close')}</button></div>` : ''}
   ${card ? waterCard() : ''}${fcard ? foodCard() : ''}
   <div class="chips tabs" id="tabs">${[['fav', '常用'], ['all', '全部'], ...Object.entries(CATS).map(([k, c]) => [k, c.name])].map(([k, n]) => `<button class="chip" data-a="filter" data-k="${k}" aria-pressed="${ui.filter === k}">${n}</button>`).join('')}</div>
-  ${groups.length ? groups.map(([c, l]) => (ui.filter === 'all' ? `<p class="sub">${CATS[c].name}</p>` : '') + l.map(actRow).join('')).join('') : `<p class="empty">${ui.filter === 'fav' ? '還沒有常用活動。點開任一活動，按星號就會出現在這裡。' : '這個分類目前沒有活動。'}</p>`}
-  <button class="btn" data-a="new" style="margin-top:12px">新增自訂活動</button>`;
+  ${groups.length ? groups.map(([c, l]) => (ui.filter === 'all' ? `<p class="sub">${CATS[c].name}</p>` : '') + `<div class="acts">${l.map(actRow).join('')}</div>`).join('') : `<p class="empty">${ui.filter === 'fav' ? '還沒有常用活動。點開任一活動，按星號就會出現在這裡。' : '這個分類目前沒有活動。'}</p>`}
+  <button class="btn" data-a="new">新增自訂活動</button>`;
 }
 
 function viewLog() {
@@ -347,16 +348,16 @@ function viewLog() {
     const key = `${m}-${pad(d)}`, e = byDay[key] || 0, kg = S.weight[key];
     cells += `<button class="day ${key === now ? 'today' : ''}" ${d === 1 ? `style="grid-column:${lead + 1};--f:${Math.min(100, e / 2)}%"` : `style="--f:${Math.min(100, e / 2)}%"`} data-a="day" data-k="${key}" ${key > now ? 'disabled' : ''} aria-pressed="${key === sel}" aria-label="${d} 日，${e} EXP${kg ? `，體重 ${kgText(kg)} 公斤` : ''}">${d}${kg ? `<b class="kg">${kgText(kg)}</b>` : ''}<em>${e || (k.frozen.has(key) ? '休整' : '')}</em></button>`;
   }
-  const logs = S.logs.filter(l => l.day === sel).sort((a, b) => b.t - a.t), dt = toDate(sel), burn = burnOf(sel), def = deficit(sel), ask = burnAsk(sel), none = '<small>飲食還沒記錄</small>', lack = '需要' + (bodyOk() ? '當天體重' : '身體資料'), meals = mealsOf(sel);
+  const logs = S.logs.filter(l => l.day === sel && !['water', 'weight', 'food'].includes(l.act)).sort((a, b) => b.t - a.t), dt = toDate(sel), burn = burnOf(sel), def = deficit(sel), ask = burnAsk(sel), none = '<small>沒記飲食</small>', lack = '缺' + (bodyOk() ? '當天體重' : '身體資料'), meals = mealsOf(sel);
   return `<div class="cal-head"><button class="ib" data-a="month" data-n="-1" aria-label="上個月">${ico('left')}</button><h2><button class="ym" data-a="pickmonth">${first.getFullYear()} 年 ${first.getMonth() + 1} 月${ico('down')}</button></h2><button class="ib" data-a="month" data-n="1" aria-label="下個月" ${m >= now.slice(0, 7) ? 'disabled style="visibility:hidden"' : ''}>${ico('right')}</button></div>
   <div class="cal ${hasKg ? 'tall' : ''}">${[...'一二三四五六日'].map(w => `<div class="wd">${w}</div>`).join('')}${cells}</div>
   ${hasKg ? '<p class="cal-key"><b class="kg">62.0</b>早晨體重 kg<em>120</em>當天 EXP</p>' : ''}
   <div class="head"><h2>${dt.getMonth() + 1} 月 ${dt.getDate()} 日</h2><span>${byDay[sel] || 0} EXP</span></div>
-  <div class="sum daysum"><button ${sel === now ? 'data-a="open" data-id="water"' : `data-a="wday" data-k="${sel}"`}>喝水<b>${waterMl(sel) ? waterMl(sel) + '<small>ml</small>' : '<small>點一下記錄</small>'}</b></button><button data-a="weigh" data-k="${sel}">早晨體重<b>${S.weight[sel] ? kgText(S.weight[sel]) + '<small>kg</small>' : '<small>點一下記錄</small>'}</b></button>${burn ? `<div>${burnName(sel)}<b>${nf(burn.total)}<small>大卡</small></b></div>` : `<button ${ask.a}>${burnName(sel)}<b><small>${lack}</small></b></button>`}${def !== null ? `<div>${defLabel(sel, def)}<b>${nf(Math.abs(def))}<small>大卡</small></b></div>` : burn ? `<div>熱量赤字<b>${none}</b></div>` : `<button ${ask.a}>熱量赤字<b><small>${lack}</small></b></button>`}</div>
+  <div class="sum daysum q4"><button ${sel === now ? 'data-a="open" data-id="water"' : `data-a="wday" data-k="${sel}"`}>喝水<b>${waterMl(sel) ? waterMl(sel) + '<small>ml</small>' : '<small>點一下記錄</small>'}</b></button><button data-a="weigh" data-k="${sel}">早晨體重<b>${S.weight[sel] ? kgText(S.weight[sel]) + '<small>kg</small>' : '<small>點一下記錄</small>'}</b></button>${burn ? `<div>${burnName(sel)}<b>${nf(burn.total)}<small>大卡</small></b></div>` : `<button ${ask.a}>${burnName(sel)}<b><small>${lack}</small></b></button>`}${def !== null ? `<div>${defLabel(sel, def)}<b>${nf(Math.abs(def))}<small>大卡</small></b></div>` : burn ? `<div>熱量赤字<b>${none}</b></div>` : `<button ${ask.a}>熱量赤字<b><small>${lack}</small></b></button>`}</div>
   <div class="head"><h2>飲食</h2><span>${meals.length ? `吃進 ${nf(eaten(sel))} 大卡` : '沒有紀錄'}</span></div>
-  ${meals.map(x => `<button class="wrow meal" data-a="food" data-k="${sel}" data-m="${x.m}"><span>${mealName(x.m)}${x.l.length > 1 ? `<small>${x.l.map(y => nf(y.k)).join('＋')}</small>` : ''}</span><b>${nf(x.k)}</b></button>`).join('')}<button class="btn" data-a="food" data-k="${sel}" data-add="1">${meals.length ? '加入餐點' : '記錄這天的餐點'}</button>
-  <div class="head"><h2>活動</h2></div>
-  ${logs.length ? logs.map(l => { const d = new Date(l.t); return `<div class="log"><time>${l.late ? '補記' : pad(d.getHours()) + ':' + pad(d.getMinutes())}</time><span>${esc(l.name)}${l.min ? `<small>${l.min} 分鐘${l.focus ? '，專注模式' : ''}</small>` : ''}</span><b>${l.late ? '' : '+' + l.exp}</b>${l.bonus || l.act === 'food' ? '<i></i>' : `<button data-a="dellog" data-id="${esc(l.id)}" aria-label="刪除 ${esc(l.name)}">${ico('trash')}</button>`}</div>`; }).join('') : '<p class="empty">這天沒有紀錄。</p>'}${sel < now ? `<button class="btn" data-a="late" data-k="${sel}">補記活動</button>` : ''}`;
+  ${mealBtns(sel)}
+  <div class="head"><h2>活動</h2>${sel < now ? `<button class="hb" data-a="late" data-k="${sel}">${ico('plus')}補記活動</button>` : ''}</div>
+  ${logs.length ? logs.map(l => { const d = new Date(l.t); return `<div class="log"><time>${l.late ? '補記' : pad(d.getHours()) + ':' + pad(d.getMinutes())}</time><span>${esc(l.name)}${l.min ? `<small>${l.min} 分鐘${l.focus ? '，專注模式' : ''}</small>` : ''}</span><b>${l.late ? '' : '+' + l.exp}</b>${l.bonus || l.act === 'food' ? '<i></i>' : `<button data-a="dellog" data-id="${esc(l.id)}" aria-label="刪除 ${esc(l.name)}">${ico('trash')}</button>`}</div>`; }).join('') : '<p class="empty">這天沒有活動紀錄。</p>'}`;
 }
 /* 熱量：吃進的手動輸入，消耗由身體資料、體重與當天運動推算 */
 const nf = v => Math.round(v).toLocaleString('en-US');
@@ -467,12 +468,12 @@ function kcalData() {
 
 /* 共用圖表：bar 畫長條（負值往零線以下），否則畫折線；沒有資料的格子留白。點圖表會讀出那一格 */
 function trendChart(d, o) {
-  const H = 236, T0 = 16, y0 = H - 30, box = Math.min(document.body.clientWidth || 375, 560) - 28 - 40, pad0 = 18, step = d.n < 2 ? 0 : Math.max((box - pad0 * 2) / (d.n - 1), Math.min(9, 3600 / d.n)), W = Math.max(box, Math.round(step * (d.n - 1) + pad0 * 2));
+  const H = clamp(window.innerHeight - 640, 140, 236), T0 = 12, y0 = H - 30, box = Math.min(document.body.clientWidth || 375, 560) - 28 - 40, pad0 = 18, step = d.n < 2 ? 0 : Math.max((box - pad0 * 2) / (d.n - 1), Math.min(9, 3600 / d.n)), W = Math.max(box, Math.round(step * (d.n - 1) + pad0 * 2));
   const vs = d.pts.map(p => p.v); let lo0 = Math.min(...vs, ...(o.bar ? [0] : [])), hi0 = Math.max(...vs, ...(o.bar ? [0] : [])); if (hi0 - lo0 < o.min) { if (o.bar) hi0 = lo0 + o.min; else { const m = (hi0 + lo0) / 2; lo0 = m - o.min / 2; hi0 = m + o.min / 2; } }
   const s = o.steps.find(s => Math.ceil(hi0 / s) - Math.floor(lo0 / s) <= 5) || Math.ceil((hi0 - lo0) / 4), lo = Math.floor(lo0 / s) * s, hi = Math.ceil(hi0 / s) * s, y = v => +(T0 + (hi - v) / (hi - lo) * (y0 - T0)).toFixed(1), x = i => +(d.n < 2 ? W / 2 : pad0 + step * i).toFixed(1);
   const bw = d.n < 2 ? 26 : clamp(step * .64, 1.5, 26), zero = o.bar ? y(0) : y0, dia = (p, r) => `M${p.x} ${p.y - r}l${r} ${r} ${-r} ${r} ${-r} ${-r}z`, col = p => { if (!p.v) return ''; const t = y(p.v), c = Math.min(5, bw / 2, Math.abs(zero - t)); return `M${+(p.x - bw / 2).toFixed(1)} ${zero}V${t}h${+(bw - c).toFixed(1)}l${c} ${p.v > 0 ? c : -c}V${zero}z`; };
   for (const p of d.pts) { p.x = x(p.i); p.y = y(p.v); p.hd = o.bar ? col(p) : dia(p, 7); }
-  ui.pts = d.pts; ui.wW = W; ui.read = o.read;
+  ui.cy = [T0, y0]; ui.pts = d.pts; ui.wW = W; ui.read = o.read;
   let rule = '', left = '', ticks = ''; for (let v = lo; v <= hi + .001; v += s) { rule += `<path d="M0 ${y(v)}H${W}" ${lo < 0 && !v ? 'class="zero"' : ''}/>`; left += `<text x="36" y="${y(v) + 4}" text-anchor="end">${o.fmt(v, s)}</text>`; }
   const every = step ? Math.max(1, Math.ceil(42 / step)) : 1; for (let i = 0; i < d.n; i++) { const big = (d.n - 1 - i) % every === 0; ticks += `<path d="M${x(i)} ${y0}v${big ? 8 : 4}" ${big ? 'class="big"' : ''}/>` + (big ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${addDay(d.start, i * (d.week ? 7 : 1)).slice(5).split('-').map(Number).join('/')}</text>` : ''); }
   const z = d.pts[d.pts.length - 1], segs = []; for (const p of d.pts) { const l = segs[segs.length - 1]; if (l && p.i - l[l.length - 1].i === 1) l.push(p); else segs.push([p]); }
@@ -494,7 +495,7 @@ function sumHtml(k) {
   const opt = { bar: true, min: water ? 1000 : 30, label: c.name, steps: water ? [500, 1000, 2000, 5000, 10000, 20000, 50000] : [10, 20, 30, 60, 120, 180, 300, 600, 1200, 3000], fmt: water ? v => v / 1000 + 'L' : (v, s) => !v ? '0' : s % 60 ? v + '分' : v / 60 + '時', read: p => dayName(p.k, d.week) + (p.v ? `<b>${text(p.v)}</b>` : '沒有紀錄') };
   const rows = c.f && d.total ? trendData({ unit: 'min', f: c.f }) : null, long = c.f ? real().filter(l => l.day >= d.from && l.day <= d.to && c.f(l)).reduce((m, l) => Math.max(m, l.min), 0) : 0;
   return `<section class="wt t"><div><span>${nowName(d)}${water ? '，平均每天喝水' : '的' + c.name}</span>${water && !d.used ? '<p class="wt-no">沒有紀錄</p>' : `<p>${water ? `<b>${nf(avg)}</b>ml` : minBig(d.total, x => `<b>${x}</b>`)}</p>`}</div></section>${perChips()}${chartBox(d, d.total ? trendChart(d, opt) : '')}${water ? cmpHtml(d, d.used ? avg : null, d.pused ? Math.round(d.prev / d.pused) : null, text, '有紀錄的日子平均') : cmpHtml(d, d.total, d.prev, text, c.name)}
-  ${d.total ? `<div class="sum wsum">${water ? card('總共', small(d.total), '平均只算有紀錄的日子') : card('每天平均', small(avg), `共 ${d.days} 天`)}${card('最多的一天', small(d.maxV), mdy(d.max))}${water ? card('每日目標', small(S.goal), `平均達到 ${Math.round(avg / S.goal * 100)}%`) : card('最長一次', small(long), '單次紀錄')}${card('有紀錄', `${d.used}<small>天</small>`, `佔 ${Math.round(d.used / d.days * 100)}%`)}</div>` : ''}
+  ${d.total ? `<div class="sum wsum q4">${water ? card('總共', small(d.total), `${d.days} 天內`) : card('每天平均', small(avg), `共 ${d.days} 天`)}${card('最多的一天', small(d.maxV), mdy(d.max))}${water ? card('每日目標', small(S.goal), `達到 ${Math.round(avg / S.goal * 100)}%`) : card('最長一次', small(long), '單次紀錄')}${card('有紀錄', `${d.used}<small>天</small>`, `佔 ${Math.round(d.used / d.days * 100)}%`)}</div>` : ''}
   ${rows ? `<div class="head"><h2>時間分配</h2></div>${trendRows(rows)}` : ''}${c.note ? `<p class="sub">${c.note}</p>` : ''}`;
 }
 // 前後都是赤字（或都是盈餘）就說增減多少，換邊時直接說從哪裡變成哪裡
@@ -503,9 +504,9 @@ function kcalHtml() {
   const d = kcalData(), now = today(), b = d.burn(now), e = eaten(now), v = deficit(now, b), all = Object.keys(S.food).sort().reverse(), a = d.avg, list = all.slice(0, ui.wAll ? undefined : 7), ask = burnAsk(now), u = '<small>大卡</small>';
   const opt = { bar: true, min: 1000, label: '熱量赤字', steps: [200, 500, 1000, 2000, 5000, 10000], fmt: v => v < 0 ? '−' + -v : v, read: p => `${dayName(p.k, d.week)}<em class="${p.v < 0 ? 'e-out' : 'e-in'}">${p.live ? '目前' : ''}${defName(p.v)}<b>${nf(Math.abs(p.v))}</b></em><span>吃進 ${nf(p.e)}，消耗 ${nf(p.b)}</span>` };
   return `<section class="wt"><div><span>${v === null ? '今天吃進' : `今天目前${defName(v)}`}</span>${e ? `<p><b>${nf(v === null ? e : Math.abs(v))}</b>大卡</p>` : '<p class="wt-no">尚未記錄</p>'}${v === null ? '' : `<span>吃進 ${nf(e)}，全天消耗 ${nf(b.total)}</span>`}</div><button data-a="food" data-k="${now}" data-add="1">${ico('plus')}加一筆</button></section>
-  ${b ? '' : `<button class="set" ${ask.a}><span>${ask.t}<small>${bodyOk() ? '有當天體重才能算出赤字' : '身高、出生年、性別'}</small></span>${ico('right')}</button>`}${perChips()}${chartBox(d, d.pts.length ? trendChart(d, opt) : '', `<p class="lg"><span class="e-in">赤字</span>${d.pts.some(p => p.v < 0) ? '<span class="e-out">盈餘</span>' : ''}${d.pts.some(p => p.live) ? '<span class="e-live">今天，還沒結束</span>' : ''}${d.week ? '每天平均' : ''}</p>`)}<p class="sub">熱量和早晨體重都有填的日子才會計算，其他日子留白。平均不含今天。</p>
-  ${a.n ? `${cmpHtml(d, a.v, d.old.v, v => `${defName(v)} ${nf(Math.abs(v))}`, '', defSay)}<div class="sum wsum">${card('平均' + defName(a.v), nf(Math.abs(a.v)) + u, '消耗減吃進')}${card('平均吃進', nf(a.e) + u, '每天')}${card('平均消耗', nf(a.b) + u, '每天')}${card('資料完整', `${a.n}<small>天</small>`, `期間共 ${d.days} 天`)}</div>` : ''}
-  ${list.length ? `<div class="head"><h2>每天的赤字</h2><span>點一天可修改</span></div>${list.map(k => { const x = deficit(k, d.burn(k)); const main = `<button class="wrow" data-a="food" data-k="${k}"><span>${mdy(k)}<small>週${WD[toDate(k).getDay()]}</small></span><em>吃進 ${nf(eaten(k))}</em>${x === null ? '' : `<em>${defName(x)}</em><b>${nf(Math.abs(x))}</b>`}</button>`; return x === null ? `<div class="wmiss">${main}<button ${burnAsk(k).a}>${bodyOk() ? '補體重' : '填資料'}</button></div>` : main; }).join('')}${all.length > 7 ? `<button class="btn" data-a="wall">${ui.wAll ? '收合' : `顯示全部 ${all.length} 天`}</button>` : ''}` : ''}`;
+  ${b ? '' : `<button class="set" ${ask.a}><span>${ask.t}<small>${bodyOk() ? '有當天體重才能算出赤字' : '身高、出生年、性別'}</small></span>${ico('right')}</button>`}${perChips()}${chartBox(d, d.pts.length ? trendChart(d, opt) : '', `<p class="lg"><span class="e-in">赤字</span>${d.pts.some(p => p.v < 0) ? '<span class="e-out">盈餘</span>' : ''}${d.pts.some(p => p.live) ? '<span class="e-live">今天，還沒結束</span>' : ''}${d.week ? '每天平均' : ''}</p>`)}
+  ${a.n ? `${cmpHtml(d, a.v, d.old.v, v => `${defName(v)} ${nf(Math.abs(v))}`, '', defSay)}<div class="sum wsum q4">${card('平均' + defName(a.v), nf(Math.abs(a.v)) + u, '消耗減吃進')}${card('平均吃進', nf(a.e) + u, '每天')}${card('平均消耗', nf(a.b) + u, '每天')}${card('資料完整', `${a.n}<small>天</small>`, `期間共 ${d.days} 天`)}</div>` : ''}
+  <p class="sub">缺熱量或早晨體重的日子留白，平均不含今天。</p>${list.length ? `<div class="head"><h2>每天的赤字</h2><span>點一天可修改</span></div>${list.map(k => { const x = deficit(k, d.burn(k)); const main = `<button class="wrow" data-a="food" data-k="${k}"><span>${mdy(k)}<small>週${WD[toDate(k).getDay()]}</small></span><em>吃進 ${nf(eaten(k))}</em>${x === null ? '' : `<em>${defName(x)}</em><b>${nf(Math.abs(x))}</b>`}</button>`; return x === null ? `<div class="wmiss">${main}<button ${burnAsk(k).a}>${bodyOk() ? '補體重' : '填資料'}</button></div>` : main; }).join('')}${all.length > 7 ? `<button class="btn" data-a="wall">${ui.wAll ? '收合' : `顯示全部 ${all.length} 天`}</button>` : ''}` : ''}`;
 }
 function weightHtml() {
   const d = weightData(), all = Object.keys(S.weight).sort().reverse(), kg = S.weight[today()], last = all[0], ps = d.raw, u = '<small>kg</small>';
@@ -514,7 +515,7 @@ function weightHtml() {
   const hi = ps.reduce((a, p) => p.v > a.v ? p : a, ps[0]), lo = ps.reduce((a, p) => p.v < a.v ? p : a, ps[0]), df = ps.length ? r1(ps[ps.length - 1].v - ps[0].v) : 0, list = all.slice(0, ui.wAll ? undefined : 7);
   const opt = { min: 2, label: '體重折線圖', steps: [.5, 1, 2, 5, 10, 20, 50], fmt: (v, s) => s < 1 ? v.toFixed(1) : v, read: p => `${dayName(p.k, d.week)}<b>${kgText(p.v)}</b> kg${d.week ? `<small>${p.n} 天平均</small>` : ''}` };
   return `${top}${perChips()}${chartBox(d, d.pts.length ? trendChart(d, opt) : '')}
-  ${ps.length ? `<div class="sum wsum">${card('期間變化', signKg(df) + u, `共 ${ps.length} 筆`)}${card('平均', kgText(r1(sumBy(ps, p => p.v) / ps.length)) + u, `${mdy(ps[0].d)} 起`)}${card('最高', kgText(hi.v) + u, mdy(hi.d))}${card('最低', kgText(lo.v) + u, mdy(lo.d))}</div>` : ''}
+  ${ps.length ? `<div class="sum wsum q4">${card('期間變化', signKg(df) + u, `共 ${ps.length} 筆`)}${card('平均', kgText(r1(sumBy(ps, p => p.v) / ps.length)) + u, `${mdy(ps[0].d)} 起`)}${card('最高', kgText(hi.v) + u, mdy(hi.d))}${card('最低', kgText(lo.v) + u, mdy(lo.d))}</div>` : ''}
   <div class="head"><h2>體重紀錄</h2><span>點一筆可修改</span></div>
   ${list.map((k, i) => { const p = all[i + 1], c = p ? r1(S.weight[k] - S.weight[p]) : null; return `<button class="wrow" data-a="weigh" data-k="${k}"><span>${mdy(k)}<small>週${WD[toDate(k).getDay()]}</small></span><em>${c === null ? '第一筆' : c ? signKg(c) : '持平'}</em><b>${kgText(S.weight[k])}</b></button>`; }).join('')}
   ${all.length > 7 ? `<button class="btn" data-a="wall">${ui.wAll ? '收合' : `顯示全部 ${all.length} 筆`}</button>` : ''}<p class="sub">要補記以前的體重，請到「紀錄」點選日期。</p>`;
@@ -525,13 +526,13 @@ function viewTrend() {
 }
 function bodyHtml() {
   const b = S.body, x = burnOf(today()), part = (c, n, v) => `<div class="${c}"><span>${n}</span><b>${nf(v)}</b></div>`;
-  return `<div class="head" style="margin-top:4px"><h2>身體資料</h2></div>
-  ${x ? `<section class="burn"><span>今天預估消耗</span><p><b>${nf(x.total)}</b>大卡</p><div class="b-bar" aria-hidden="true"><i style="flex:${x.bmr}"></i><i style="flex:${x.life}"></i>${x.move ? `<i style="flex:${x.move}"></i>` : ''}</div><div class="b-key">${part('k1', '靜止代謝', x.bmr)}${part('k2', '日常活動', x.life)}${part('k3', '運動', x.move)}</div></section>` : bodyOk() ? `<button class="set" data-a="weigh" data-k="${today()}"><span>記錄早晨體重<small>有體重才能估算每日消耗</small></span>${ico('right')}</button>` : ''}
-  <button class="set" data-a="body"><span>${bodyOk() ? `${b.h} cm，${b.by} 年生` : '填寫身高等資料'}<small>${bodyOk() ? `${b.sex === 'm' ? '男' : '女'}，${LIFE.find(l => l[0] === b.life)[1]}` : '搭配早晨體重，估算每天消耗的熱量'}</small></span>${ico(bodyOk() ? 'pencil' : 'right')}</button>`;
+  const who = bodyOk() ? `${b.h} cm，${b.by} 年生，${b.sex === 'm' ? '男' : '女'}，${LIFE.find(l => l[0] === b.life)[1]}` : '';
+  if (x) return `<button class="burn" data-a="body" aria-label="修改身體資料"><span class="b-top"><span>今天預估消耗<small>${who}</small></span><span class="b-num"><b>${nf(x.total)}</b>大卡</span>${ico('pencil')}</span><span class="b-bar" aria-hidden="true"><i style="flex:${x.bmr}"></i><i style="flex:${x.life}"></i>${x.move ? `<i style="flex:${x.move}"></i>` : ''}</span><span class="b-key">${part('k1', '靜止代謝', x.bmr)}${part('k2', '日常活動', x.life)}${part('k3', '運動', x.move)}</span></button>`;
+  return `<div class="b-none">${bodyOk() ? `<button class="set" data-a="weigh" data-k="${today()}"><span>記錄早晨體重<small>有體重才能估算每日消耗</small></span>${ico('right')}</button>` : ''}<button class="set" data-a="body"><span>${bodyOk() ? '身體資料' : '填寫身高等資料'}<small>${who || '搭配早晨體重，估算每天消耗的熱量'}</small></span>${ico(bodyOk() ? 'pencil' : 'right')}</button></div>`;
 }
 function pickPoint(i) {
   const p = ui.pts && ui.pts[i]; if (!p || !$('#wchart')) return; ui.pi = i;
-  $('#w-cross').setAttribute('d', `M${p.x} 16V206`); $('#w-dot').setAttribute('d', p.hd); $('#w-dot').classList.toggle('live', !!p.live); $('#w-read').innerHTML = ui.read(p);
+  $('#w-cross').setAttribute('d', `M${p.x} ${ui.cy[0]}V${ui.cy[1]}`); $('#w-dot').setAttribute('d', p.hd); $('#w-dot').classList.toggle('live', !!p.live); $('#w-read').innerHTML = ui.read(p);
 }
 function chartMove(e) {
   const c = e.target.closest && e.target.closest('#wchart'); if (!c || !ui.pts) return;
@@ -545,19 +546,19 @@ function viewMe() {
   const k = streak();
   const tr = trendData();
   return `${bodyHtml()}
-  <div class="head"><h2>活動傾向</h2><span>${nowName(tr)}</span></div>${trendRows(tr, 3) || '<p class="empty">這段期間沒有紀錄。</p>'}<button class="set" data-a="tacts"><span>看全部與更改期間</span>${ico('right')}</button>
-  <div class="head"><h2>連續紀錄</h2></div>
-  <div class="sum"><div>最長連續<b>${k.best}<small>天</small></b></div><div>休整日<b>${k.tokens}<small>/ 2</small></b></div></div>
-  <p class="sub">每連續 7 天獲得一個休整日，漏掉一天時會自動使用，連續紀錄不會中斷。</p>
+  <div class="head"><h2>活動傾向<small>${nowName(tr)}</small></h2><button class="hb" data-a="tacts">看全部${ico('right')}</button></div>${trendRows(tr, 3) || '<p class="empty">這段期間沒有紀錄。</p>'}
+  <div class="sum in"><div>最長連續<b>${k.best}<small>天</small></b></div><div>休整日<b>${k.tokens}<small>/ 2</small></b></div></div>
+  <p class="sub">每連續 7 天得一個休整日，漏掉一天時自動抵用。</p>
   <div class="head"><h2>設定</h2></div>
-  <button class="set" data-a="manage"><span>管理活動<small>選擇常用、隱藏不需要的活動</small></span>${ico('right')}</button>
-  <button class="set" data-a="grace"><span>專注模式緩衝<small>離開畫面多久才歸零</small></span><b>${S.set.grace ? S.set.grace + ' 秒' : '立即歸零'}</b></button>
+  <div class="sets"><button class="set" data-a="manage"><span>管理活動</span>${ico('right')}</button>
+  <button class="set" data-a="grace"><span>專注時離開</span><b>${S.set.grace ? S.set.grace + ' 秒後歸零' : '立即歸零'}</b></button>
   <button class="set" role="switch" aria-checked="${S.set.sound}" data-a="set" data-k="sound"><span>完成音效</span><i class="sw"></i></button>
   <button class="set" role="switch" aria-checked="${S.set.vibrate}" data-a="set" data-k="vibrate"><span>震動</span><i class="sw"></i></button>
-  <button class="set" data-a="install"><span>加入主畫面</span>${ico('right')}</button>
-  <button class="set" data-a="export"><span>備份紀錄與帳目<small>資料只存在這支手機，換手機或清除瀏覽器資料前請先備份</small></span>${ico('right')}</button>
+  <button class="set" data-a="export"><span>備份</span>${ico('right')}</button>
   <button class="set" data-a="import"><span>還原備份</span>${ico('right')}</button>
-  <button class="set" data-a="reset"><span style="color:#ff9d88">清除全部紀錄</span></button>`;
+  <button class="set" data-a="install"><span>加入主畫面</span>${ico('right')}</button>
+  <button class="set" data-a="reset"><span style="color:#ff9d88">清除全部紀錄</span></button></div>
+  <p class="sub">資料只存在這支手機，記得偶爾備份。</p>`;
 }
 
 function render() {
@@ -625,7 +626,7 @@ function sheetHtml(o) {
       : '<p>用 Chrome 開啟本頁，按右上角選單，選「加到主畫面」或「安裝應用程式」。</p>'}`;
   }
   if (o.k === 'hello') return `<div class="p-head"><h2>想養成哪些習慣？</h2></div><p>先選三到五項就好，之後隨時可以更換。</p>
-    ${Object.entries(CATS).map(([c, n]) => `<p class="sub">${n.name}</p>` + ACTS.filter(a => a.cat === c).map(a => `<button class="pick" data-a="fav" data-id="${a.id}" aria-pressed="${S.favs.includes(a.id)}">${ico(a.icon)}<span>${a.name}</span><em>${a.type === 'timer' ? `每分鐘 ${RATE[a.diff]}` : '+' + (a.type === 'water' ? WATER_EXP : CHECK[a.diff])}</em></button>`).join('')).join('')}
+    ${Object.entries(CATS).map(([c, n]) => `<p class="sub">${n.name}</p>` + ACTS.filter(a => a.cat === c).map(a => `<button class="pick" data-a="fav" data-id="${a.id}" aria-pressed="${S.favs.includes(a.id)}">${ico(a.icon)}<span>${a.name}</span><em>${a.type === 'timer' ? `每分鐘 ${RATE[a.diff]}` : '+' + (a.type === 'water' ? WATER_EXP : checkExp(a))}</em></button>`).join('')).join('')}
     <div class="btns" style="position:sticky;bottom:0"><button class="btn pri" data-a="begin" ${S.favs.length ? '' : 'disabled'}>選好 ${S.favs.length} 項，開始</button></div>`;
   if (o.k === 'month') {
     const now = today(), cur = o.book ? bookMonth() : ui.month || now.slice(0, 7), has = new Set((o.book ? B().tx.map(x => x.day) : [...S.logs.map(l => l.day), ...Object.keys(S.weight), ...Object.keys(S.food), ...Object.keys(S.water.days)]).map(d => d.slice(0, 7))), ny = +now.slice(0, 4);
@@ -688,7 +689,7 @@ function sheetHtml(o) {
   }
   const a = actOf(o.id), fav = S.favs.includes(a.id);
   const head = pHead(esc(a.name), `${a.own ? `<button class="ib" data-a="edit" aria-label="編輯活動">${ico('diary')}</button>` : ''}<button class="ib ${fav ? 'on' : ''}" data-a="fav" data-id="${esc(a.id)}" aria-pressed="${fav}" aria-label="設為常用">${ico('star')}</button>`);
-  const per = a.type === 'timer' ? `每分鐘 ${RATE[a.diff]} EXP` : a.type === 'check' ? `每次 ${CHECK[a.diff]} EXP` : `每 ${WATER_UNIT} ml ${WATER_EXP} EXP`;
+  const per = a.type === 'timer' ? `每分鐘 ${RATE[a.diff]} EXP` : a.type === 'check' ? `每次 ${checkExp(a)} EXP` : `每 ${WATER_UNIT} ml ${WATER_EXP} EXP`;
   const info = `<div class="stat"><span>難度 ${diffBars(a.diff)}</span><span>${per}</span></div>${a.note ? `<p class="sub">${a.note}</p>` : ''}`;
   const pct = streakPct();
   if (a.type === 'water') return `${head}${info}<div class="w-bts">${bottles()}</div><div class="gain"><span>${waterLeft()}</span><b>${waterMl()} ml</b></div>
