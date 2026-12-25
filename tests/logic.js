@@ -14,7 +14,8 @@ function boot(store = {}) {
 }
 const MIN = 60000, DAY = 86400000, T0 = now;
 const tests = {
-  '難度越高每分鐘經驗值越多'() { const x = boot(); const g = id => x.gainOf(x.actOf(id), 30, false).base; assert(g('walk') < g('bike') && g('bike') < g('climb') && g('climb') < g('run') && g('run') < g('hiit')); assert.equal(g('run'), 75); },
+  '難度越高每分鐘經驗值越多'() { const x = boot(); const g = id => x.gainOf(x.actOf(id), 30, false).base; assert(g('walk') < g('bike') && g('bike') < g('climb') && g('climb') < g('run') && g('climb') === g('badminton') && g('gym') === g('run')); assert.equal(g('run'), 75);
+    assert.equal(x.actOf('walk') && ['walk', 'bike', 'climb', 'gym', 'badminton', 'run'].every(k => x.actOf(k).cat === 'move'), true); for (const k of ['stretch', 'ball', 'swim', 'hiit']) assert.equal(x.actOf(k), undefined); },
   '每 500 ml 給一次到目標為止，水量持續累計，復原會扣回'() {
     const x = boot(), n = () => x.S.logs.filter(l => l.act === 'water').length;
     x.drink(250); assert.equal(n(), 0); x.drink(250); assert.equal(n(), 1); assert.equal(x.total(), 5); for (let i = 0; i < 5; i++) x.drink(500);
@@ -37,7 +38,19 @@ const tests = {
   '緩衝秒數內回來不歸零，超過就歸零'() { const x = boot(); x.S.set.grace = 5; x.startTimer('homework', 25, true, ''); now += 5 * MIN; x.onHide(); now += 4000; x.onShow(); assert(!x.S.active.broken); x.onHide(); now += 6000; x.onShow(); assert(x.S.active.broken); },
   '專注中重新整理或關閉頁面也會歸零'() { const x = boot(); x.startTimer('homework', 25, true, ''); now += 9 * MIN; const y = boot(x.store); assert(y.S.active.broken); assert.equal(y.S.logs.length, 0); },
   '一般計時可在背景與重開後繼續'() { const x = boot(); x.startTimer('run', 30, false, ''); now += 10 * MIN; x.onHide(); const y = boot(x.store); now += 10 * MIN; y.pauseTimer(); now += 60 * MIN; assert.equal(Math.round(y.elapsed() / MIN), 20); y.pauseTimer(); now += 5 * MIN; y.finishTimer(); assert.equal(y.S.logs.find(l => l.act === 'run').min, 25); },
-  '一般計時最多累計兩倍，未滿 5 分鐘不給'() { const x = boot(); x.startTimer('walk', 30, false, ''); now += 9 * 60 * MIN; x.finishTimer(); assert.equal(x.S.logs.find(l => l.act === 'walk').min, 60); x.startTimer('walk', 30, false, ''); now += 4 * MIN; x.finishTimer(); assert.equal(x.S.logs.filter(l => l.act === 'walk').length, 1); },
+  '一般計時最多累計兩倍，未滿 5 分鐘不給'() { const x = boot(); x.startTimer('reading', 30, false, ''); now += 9 * 60 * MIN; x.finishTimer(); assert.equal(x.S.logs.find(l => l.act === 'reading').min, 60); x.startTimer('reading', 30, false, ''); now += 4 * MIN; x.finishTimer(); assert.equal(x.S.logs.filter(l => l.act === 'reading').length, 1); },
+  '運動依實際分鐘給分，沒有目標時間'() {
+    const x = boot(), last = () => x.S.logs.at(-1); x.startTimer('run', 30, true); assert.deepEqual([x.S.active.min, x.S.active.focus, x.S.active.open], [0, false, 180]);
+    now += 7.5 * MIN; x.tick(); x.finishTimer(); assert.deepEqual([last().min, last().base, last().fb], [7, 18, 0]);
+    x.startTimer('walk'); now += 1.2 * MIN; x.finishTimer(); assert.deepEqual([last().act, last().min, last().base], ['walk', 1, 1]);
+    x.startTimer('walk'); now += .9 * MIN; x.finishTimer(); assert.equal(x.S.logs.length, 2);
+    x.startTimer('gym'); now += 60 * MIN; const y = boot(x.store); assert.equal(y.S.active.open, 180); now += 30 * MIN; y.finishTimer(); assert.equal(y.S.logs.at(-1).min, 90);
+    for (const [k, m] of [['walk', 180], ['bike', 300], ['climb', 600]]) { x.startTimer(k); now += 20 * 60 * MIN; x.tick(); x.finishTimer(); assert.equal(last().min, m); }
+  },
+  '移除的運動：舊紀錄、經驗值和消耗不變，打球的星號換成羽球'() {
+    const x = boot(), d = '2026-12-25', b = { h: 171, by: 2006, sex: 'm', life: 1.375 }, s = act => x.normalise({ logs: [{ id: '1', t: T0, day: d, act, cat: 'move', name: '游泳', min: 60, exp: 150 }], favs: ['ball', 'swim', 'run'], custom: [], body: b, weight: { [d]: 60 } });
+    x.S = s('swim'); assert.equal(x.total(), 150); assert.equal(x.S.favs.join(), 'badminton,run,food'); assert.equal(x.trendData().list[0].name, '游泳'); assert.equal(Math.round(x.burnOf(d).move), 288);
+  },
   '連續天數、休整日與加成上限'() { const x = boot(); const add = n => x.S.logs.push({ id: 'd' + n, t: T0, day: x.dayOf(T0 - n * DAY), act: 'veg', cat: 'health', name: '', min: 0, base: 1, fb: 0, sb: 0, exp: 1 }); now = T0; for (let n = 9; n >= 3; n--) add(n); assert.equal(x.streak().s, 0); add(1); assert.equal(x.streak().s, 8); assert.equal(x.streak().tokens, 0); assert.equal(x.streakPct(), 16); add(0); assert.equal(x.streakPct(), 16); for (let n = 10; n < 40; n++) add(n); assert.equal(x.streakPct(), 20); },
   '凌晨 4 點才換日'() { const x = boot(); assert.equal(x.dayOf(new Date(2026, 11, 26, 3, 59)), '2026-12-25'); assert.equal(x.dayOf(new Date(2026, 11, 26, 4, 0)), '2026-12-26'); assert.equal(x.dayOf(new Date(2027, 0, 1, 1, 0)), '2026-12-31'); },
   '活動傾向：天數、日期區間、和前期比較'() {

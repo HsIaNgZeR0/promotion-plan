@@ -1,4 +1,4 @@
-// 活動、經驗值、階級的設定。要調整數值改這裡就好。
+// 活動、經驗值、等級的設定。要調整數值改這裡就好。
 'use strict';
 
 const CATS = {
@@ -17,7 +17,8 @@ const FOCUS_BONUS = 20;      // 專注模式加成 %
 const STREAK_STEP = 2;       // 連續每多一天加成 %
 const STREAK_MAX = 20;       // 連續加成上限 %
 const DAY_START = 4;         // 每日凌晨 4 點換日
-const MIN_MINUTES = 5;       // 計時至少滿幾分鐘才給經驗值
+const MIN_MINUTES = 5;       // 目標計時至少滿幾分鐘才給經驗值，運動滿 1 分鐘就給
+const MOVE_CAP = 180;        // 運動一次最多計幾分鐘
 const WATER_UNIT = 500;      // 一瓶 500 ml，每喝滿一瓶給一次經驗值，給到每日目標為止
 const WATER_EXP = 5;
 const WATER_GOAL = 2000;     // 預設每日目標
@@ -27,15 +28,15 @@ const WATER_PER_KG = [30, 35], WATER_PER_MIN = 10;
 
 // 每日消耗估算：Mifflin-St Jeor 靜止代謝 × 運動以外的活動量，再加上當天記錄的運動（MET − 1）× 公斤 × 小時
 // 公式與活動係數：calculate.qxmd.com 846；各運動的 met 取自 2024 Adult Compendium of Physical Activities（pacompendium.com）
-// 騎車取時速 16 公里以下，爬坡取一般步速健行，打球取羽球，跳繩與間歇取慢速跳繩
+// 騎車取時速 16 公里以下，爬坡取一般步速健行，羽球取一般單雙打
 const LIFE = [[1.2, '多半坐著', '整天坐著讀書、上課，很少走動'], [1.375, '偶爾走動', '會走路通勤、換教室、做家事'], [1.55, '經常走動', '大半天站著或走動，例如實習']];
 const MET_DIFF = [0, 2.3, 3.5, 5.3, 7, 8.3];     // 自訂運動沒有對應數值，依難度估
+const OLD_MET = { stretch: 2.3, ball: 5.5, swim: 5.8, hiit: 8.3 };   // 已移除的運動，舊紀錄的消耗照原本算
 
 const MEALS = [['b', '早餐'], ['l', '午餐'], ['d', '晚餐'], ['n', '消夜'], ['s', '點心']];
 
 const need = lv => Math.min(1000, 60 + 20 * (lv - 1));   // 本級升下一級所需：每級多 20，LV 48 起固定 1000，等級沒有上限
 
-const RANKS = [[1, '見習'], [5, '正式'], [10, '熟練'], [20, '資深'], [35, '精英'], [50, '王牌'], [70, '傳奇']];
 
 // type：water 補水／weight 體重／food 熱量／timer 計時／check 打卡
 const ACTS = [
@@ -49,15 +50,13 @@ const ACTS = [
   { id: 'nonight', cat: 'health', type: 'check', name: '沒吃消夜', diff: 1, exp: 8, icon: 'nobowl', note: '睡前再打卡，凌晨 4 點前都算今天。' },
   { id: 'nosnack', cat: 'health', type: 'check', name: '沒吃點心', diff: 1, exp: 8, icon: 'nocake', note: '一天快結束時再打卡。' },
 
+  // 運動：按開始就往上計時，結束時依實際分鐘給分。cap 是一次最多計幾分鐘（預設 MOVE_CAP），避免忘記按結束
   { id: 'walk', met: 3.5, cat: 'move', type: 'timer', name: '散步', diff: 1, min: 30, icon: 'walk', note: '' },
-  { id: 'stretch', met: 2.3, cat: 'move', type: 'timer', name: '伸展、瑜伽', diff: 1, min: 15, icon: 'stretch', note: '' },
-  { id: 'bike', met: 4, cat: 'move', type: 'timer', name: '騎腳踏車', diff: 2, min: 30, icon: 'bike', note: '' },
-  { id: 'climb', met: 5.3, cat: 'move', type: 'timer', name: '爬坡、登山', diff: 3, min: 30, icon: 'climb', note: '' },
-  { id: 'ball', met: 5.5, cat: 'move', type: 'timer', name: '打球', diff: 3, min: 60, icon: 'ball', note: '籃球、羽球、排球、桌球都算。' },
-  { id: 'gym', met: 3.5, cat: 'move', type: 'timer', name: '重量訓練', diff: 4, min: 45, icon: 'gym', note: '' },
+  { id: 'bike', met: 4, cat: 'move', type: 'timer', name: '腳踏車', diff: 2, min: 30, cap: 300, icon: 'bike', note: '' },
+  { id: 'climb', met: 5.3, cat: 'move', type: 'timer', name: '爬坡登山', diff: 3, min: 30, cap: 600, icon: 'climb', note: '' },
+  { id: 'gym', met: 3.5, cat: 'move', type: 'timer', name: '重訓', diff: 4, min: 45, icon: 'gym', note: '' },
+  { id: 'badminton', met: 5.5, cat: 'move', type: 'timer', name: '羽球', diff: 3, min: 60, icon: 'shuttle', note: '' },
   { id: 'run', met: 7.5, cat: 'move', type: 'timer', name: '跑步', diff: 4, min: 30, icon: 'run', note: '' },
-  { id: 'swim', met: 5.8, cat: 'move', type: 'timer', name: '游泳', diff: 4, min: 30, icon: 'swim', note: '' },
-  { id: 'hiit', met: 8.3, cat: 'move', type: 'timer', name: '跳繩、間歇訓練', diff: 5, min: 15, icon: 'bolt', note: '' },
 
   // lock：固定開啟專注模式，切到其他畫面就歸零。閱讀預設開啟，但看電子書時可以關掉
   { id: 'homework', cat: 'study', type: 'timer', name: '課業', diff: 3, min: 25, icon: 'pencil', lock: true, note: '' },
@@ -85,10 +84,8 @@ const ICONS = {
   run: '<circle cx="15.500" cy="4" r="1.800"/><path d="M13.500 8L10 13l4 3-1.500 5.500M10 13l-2 3.500H4M13.500 8L9 7 6 10M13.500 8l2.500 3.500 3.500-.5"/>',
   climb: '<path d="M2.500 20L10 8l3.500 5.500L16 11l5.500 9zM10 8V3l4 1.700L10 6.500"/>',
   bike: '<circle cx="5.800" cy="16" r="3.800"/><circle cx="18.200" cy="16" r="3.800"/><path d="M5.800 16L9.500 9h6l2.700 7M9.500 9l3 7H5.800M12.500 16l3-7-.8-3h2.500M8 7h3"/>',
-  ball: '<circle cx="12" cy="12" r="8.800"/><path d="M3.200 12h17.600M12 3.200v17.600M5.800 5.800c3.600 3.600 3.600 8.800 0 12.400M18.200 5.800c-3.600 3.600-3.600 8.800 0 12.400"/>',
+  shuttle: '<path d="M8.500 15.500L4 6.500M8.500 15.500L17.500 20M8.500 15.500L20.500 3.500M4 6.500l5-.5 2.500-3.500 3 2 6-1-1 6 2 3-3.500 2.500-.5 5M5.500 14.500a3.200 3.200 0 1 0 4 4z"/>',
   gym: '<path d="M3 9.500v5M6.500 6v12M17.500 6v12M21 9.500v5M6.500 12h11"/>',
-  swim: '<circle cx="18" cy="9" r="2"/><path d="M5 14l5.500-6 5 5.500M2.500 17.500q2.400-2 4.750 0t4.750 0 4.750 0 4.750 0M2.500 21q2.400-2 4.750 0t4.750 0 4.750 0 4.750 0"/>',
-  stretch: '<circle cx="12" cy="4" r="1.800"/><path d="M12 8v6M4 9.500l8-1.500 8 1.500M12 14l-7 5h14z"/>',
   bolt: '<path d="M13.500 2.500L5 14h6l-1 7.500L19 9.500h-6z"/>',
   target: '<circle cx="12" cy="12" r="7.500"/><circle cx="12" cy="12" r="2.200"/><path d="M12 1.500V7M12 17v5.500M1.500 12H7M17 12h5.500"/>',
   book: '<path d="M12 6C9 4 6 4 2.500 5v14c3.500-1 6.500-1 9.500 1 3-2 6-2 9.500-1V5C18 4 15 4 12 6zM12 6v14"/>',

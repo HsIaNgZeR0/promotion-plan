@@ -43,7 +43,7 @@ function normalise(o) {
     cup: [100, 250, 500].includes(o.cup) ? o.cup : 500, onboarded: !!o.onboarded, tipOff: !!o.tipOff
   });
   const known = l => [...new Set(strs(l).map(id => newAct(id)))].filter(id => [...ACTS, ...s.custom].some(a => a.id === id));
-  if (Array.isArray(o.favs)) s.favs = known(o.favs);
+  if (Array.isArray(o.favs)) s.favs = known(o.favs.map(id => id === 'ball' ? 'badminton' : id));
   s.hidden = known(o.hidden);
   if (o.water && o.water.days && typeof o.water.days === 'object') { for (const d in o.water.days) if (isDay(d) && num(o.water.days[d]) > 0) s.water.days[d] = clamp(Math.round(num(o.water.days[d])), 0, 20000); }
   else {                                            // 舊版每 1000 ml 記一筆：拆成兩筆 500 ml，經驗值總和不變
@@ -66,7 +66,7 @@ function normalise(o) {
   s.book = normBook(o.book);
   const w = o.wt; if (w && typeof w === 'object') s.wt = { k: TILES.some(x => x[0] === w.k) ? w.k : 'focus', unit: w.unit === 'week' ? 'week' : 'day' };
   const a = o.active;
-  if (a && a.act && Number.isFinite(a.start) && Number.isFinite(a.acc) && a.min > 0) s.active = { ...a, act: newAct(String(a.act), '：' + (a.topic || '')) };
+  if (a && a.act && Number.isFinite(a.start) && Number.isFinite(a.acc) && (a.min > 0 || a.open > 0)) s.active = { ...a, act: newAct(String(a.act), '：' + (a.topic || '')) };
   const t = o.trend;
   if (t && typeof t === 'object') s.trend = { mode: t.mode === 'all' ? 'all' : t.mode === 'range' && isDay(t.from) && isDay(t.to) && t.from <= t.to ? 'range' : 'days', days: clamp(Math.round(num(t.days, 7)), 1, 365), from: isDay(t.from) ? t.from : '', to: isDay(t.to) ? t.to : '', unit: t.unit === 'min' ? 'min' : 'count' };
   return s;
@@ -89,7 +89,6 @@ const actOf = id => acts().find(a => a.id === id);
 const sumBy = (l, f) => l.reduce((s, x) => s + f(x), 0);
 const total = () => sumBy(S.logs, l => l.exp);
 function levelOf(exp, f = need) { let lv = 1; while (exp >= f(lv)) exp -= f(lv++); return { lv, cur: exp, max: f(lv) }; }
-const nameFor = (table, lv) => table.filter(r => lv >= r[0]).pop()[1];
 const real = () => S.logs.filter(l => !l.bonus);
 
 function streak() {
@@ -173,7 +172,11 @@ function saveWeight(day, kg) {
 /* ───── 計時 ───── */
 const T = () => S.active;
 const elapsed = (a = T()) => a ? a.acc + (a.run ? Math.max(0, Date.now() - a.start) : 0) : 0;
-const capMs = a => a.min * 60000 * (a.focus ? 1 : 2);       // 一般計時最多累計到目標的兩倍，避免忘記按結束
+const counts = a => a.type === 'timer' && a.cat === 'move';  // 運動沒有目標時間，從 0 往上計
+const capOf = a => a.cap || MOVE_CAP;
+const capMs = a => a.open ? a.open * 60000 : a.min * 60000 * (a.focus ? 1 : 2);   // 一般計時最多累計到目標的兩倍，避免忘記按結束
+const goalMs = a => a.open ? capMs(a) : a.min * 60000;
+const doneMin = a => Math.floor(Math.min(elapsed(a), capMs(a)) / 60000 + .001), leastMin = a => a.open ? 1 : MIN_MINUTES;
 let wake = null, tickId = 0, audio = null;
 async function holdScreen(on) {
   try {
@@ -197,12 +200,12 @@ function chime() {
     });
   } catch (e) { }
 }
-const focusOf = a => !!(a.lock || (S.last[a.id] ? S.last[a.id].focus : a.cat === 'study'));
+const focusOf = a => !counts(a) && !!(a.lock || (S.last[a.id] ? S.last[a.id].focus : a.cat === 'study'));
 function startTimer(id, min, focus) {
   const a = actOf(id); if (!a) return;
   primeAudio();
-  S.last[id] = { min, focus };
-  S.active = { act: id, min, focus, start: Date.now(), acc: 0, run: true, rung: false, broken: 0, hid: 0 };
+  const open = counts(a) ? capOf(a) : 0; if (open) { min = 0; focus = false; } else S.last[id] = { min, focus };
+  S.active = { act: id, min, focus, ...(open ? { open } : {}), start: Date.now(), acc: 0, run: true, rung: false, broken: 0, hid: 0 };
   save(); closeSheet(); openTimer();
 }
 function restartFocus() { const a = T(); primeAudio(); Object.assign(a, { start: Date.now(), acc: 0, run: true, rung: false, broken: 0, hid: 0 }); save(); openTimer(); }
@@ -216,8 +219,8 @@ function breakFocus(at) {
 }
 function finishTimer() {
   const a = T(); if (!a) return;
-  const act = actOf(a.act), min = Math.floor(Math.min(elapsed(a), capMs(a)) / 60000 + .001);
-  if (!act || min < MIN_MINUTES) { endTimer(); toast(`未滿 ${MIN_MINUTES} 分鐘，沒有獲得經驗值`); return; }
+  const act = actOf(a.act), min = doneMin(a);
+  if (!act || min < leastMin(a)) { endTimer(); toast(`未滿 ${leastMin(a)} 分鐘，沒有獲得經驗值`); return; }
   const again = { ...a };
   endTimer();
   showResult(award(act, { min: a.focus ? a.min : min, focus: a.focus }), again);
@@ -225,16 +228,17 @@ function finishTimer() {
 function tick() {
   const a = T(); if (!a) return;
   if (a.focus && a.run && !document.hidden && elapsed(a) >= a.min * 60000) { chime(); buzz([200, 90, 200, 90, 400]); finishTimer(); return; }
-  if (!a.focus && !a.rung && elapsed(a) >= a.min * 60000) { a.rung = true; save(); chime(); buzz([200, 90, 200]); if (ui.timer) drawTimer(); }
+  if (!a.focus && !a.rung && elapsed(a) >= goalMs(a)) { a.rung = true; save(); chime(); buzz([200, 90, 200]); if (ui.timer) drawTimer(); }
   const t = clock(a);
   const bar = $('#activebar b'); if (bar) bar.textContent = t;
   if (!ui.timer) return;
   const el = $('.t-time'); if (el && !a.broken) { el.textContent = t; el.classList.toggle('long', t.length > 5); }
-  $('#timer').style.setProperty('--h', Math.min(100, elapsed(a) / (a.min * 600)) + '%');
+  $('#timer').style.setProperty('--h', Math.min(100, elapsed(a) / (a.open ? 36000 : a.min * 600)) + '%');
+  const e = $('#t-exp'), act = e && actOf(a.act); if (act) e.textContent = '+' + gainOf(act, doneMin(a), false).exp;
   const n = $('#t-wake'); if (n) n.hidden = !ui.noWake;
 }
 const hms = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600); return (h ? h + ':' + pad(Math.floor(s / 60) % 60) : pad(Math.floor(s / 60))) + ':' + pad(s % 60); };
-const clock = a => { const left = a.min * 60000 - elapsed(a); return left > 0 ? hms(left + 999) : '+' + hms(Math.min(-left, capMs(a) - a.min * 60000)); };
+const clock = a => { if (a.open) return hms(Math.min(elapsed(a), capMs(a))); const left = a.min * 60000 - elapsed(a); return left > 0 ? hms(left + 999) : '+' + hms(Math.min(-left, capMs(a) - a.min * 60000)); };
 
 // 專注模式的核心：頁面一離開畫面就記下時間，超過緩衝秒數就歸零
 function onHide() { const a = T(); if (!a || !a.focus || !a.run || a.hid) return; a.hid = Date.now(); if (!S.set.grace) breakFocus(a.hid); else save(); }
@@ -255,7 +259,7 @@ const diffBars = d => `<span class="diff" role="img" aria-label="難度 ${d}">${
 let shown = null;
 function drawGauge() {
   const l = levelOf(total()), g = $('#gauge');
-  const html = `<div class="g-lv"><small>LV</small>${l.lv}</div><div class="g-side"><div class="g-rank">${nameFor(RANKS, l.lv)}</div><div class="g-exp">${l.cur}<span> / ${l.max} EXP</span></div><div class="g-next">再 ${l.max - l.cur} 升級</div></div>`;
+  const html = `<div class="g-lv"><small>LV</small>${l.lv}</div><div class="g-side"><div class="g-exp">${l.cur}<span> / ${l.max} EXP</span></div><div class="g-next">再 ${l.max - l.cur} 升級</div></div>`;
   const paint = () => { $('.g-base').innerHTML = html; $('.g-fill').innerHTML = html; g.setAttribute('aria-valuemax', l.max); g.setAttribute('aria-valuenow', l.cur); g.setAttribute('aria-valuetext', `等級 ${l.lv}，經驗值 ${l.cur} / ${l.max}`); };
   const pct = l.cur / l.max * 100 + '%';
   clearTimeout(drawGauge.t);
@@ -281,6 +285,9 @@ function actRow(a) {
   } else if (a.type === 'check') {
     f = logs.length; meta = logs.length ? '已完成' : ''; exp = logs.length ? logs[0].exp : gainOf(a).exp; sub = '';
     btn = ico('check'); label = (logs.length ? '取消' : '完成') + a.name;
+  } else if (counts(a)) {
+    f = mins ? 1 : 0; exp = mins ? sumBy(logs, l => l.exp) : RATE[a.diff]; meta = running ? '計時中' : mins ? `今天 ${mins} 分` : '每分鐘';
+    btn = ico(running ? 'clock' : 'play'); label = running ? '回到計時' : '開始' + a.name;
   } else {
     const min = S.last[a.id] ? S.last[a.id].min : a.min, focus = focusOf(a);
     f = mins / min; meta = mins ? `今天 ${mins} 分` : ''; exp = gainOf(a, min, focus).exp; sub = min + ' 分鐘';
@@ -297,7 +304,7 @@ function bottles() {
   const ml = waterMl(), n = Math.max(S.goal / WATER_UNIT, Math.ceil(ml / WATER_UNIT));
   return `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="bt-c"><path d="M10 8.500h6v4.500l6.500 6.500v35h-19v-35L10 13z"/></clipPath></svg><span class="bts ${n > 6 ? 'many' : ''}">${[...Array(n)].map((_, i) => bottle(clamp(ml / WATER_UNIT - i, 0, 1))).join('')}</span>`;
 }
-const waterLeft = () => { const d = S.goal - waterMl(); return d > 0 ? `還差 ${d} ml` : d ? `達標，多喝 ${-d} ml` : '已達標'; };
+const waterLeft = () => { const d = S.goal - waterMl(); return d > 0 ? `還差 ${d} ml` : d ? `達標 +${-d} ml` : '已達標'; };
 function waterCard() {
   const ml = waterMl();
   return `<section class="water"><div class="w-top"><h2>喝水</h2><p><b>${ml}</b> ml<span>${waterLeft()}</span></p><button data-a="goal" aria-label="每日目標 ${S.goal} ml，點一下修改">目標 ${S.goal}${ico('right')}</button></div>
@@ -366,7 +373,7 @@ const bodyOk = () => !!(S.body.h && S.body.by && S.body.sex);
 // 只用當天早晨的體重，沒量就不估算，不拿別天的數字代替；一次算很多天時共用同一份運動紀錄
 function burner() {
   const b = S.body, mv = {};
-  for (const l of S.logs) if (l.cat === 'move' && l.min) { const a = actOf(l.act); mv[l.day] = (mv[l.day] || 0) + ((a && a.met || MET_DIFF[a ? a.diff : 2]) - 1) * l.min / 60; }
+  for (const l of S.logs) if (l.cat === 'move' && l.min) { const a = actOf(l.act); mv[l.day] = (mv[l.day] || 0) + ((a ? a.met || MET_DIFF[a.diff] : OLD_MET[l.act] || MET_DIFF[2]) - 1) * l.min / 60; }
   return d => {
     const kg = S.weight[d]; if (!kg || !bodyOk()) return null;
     const bmr = bmrOf(kg, b.h, +d.slice(0, 4) - b.by, b.sex), life = bmr * (b.life - 1), move = (mv[d] || 0) * kg;
@@ -576,19 +583,19 @@ function drawTimer() {
   const el = $('#timer'), a = T();
   el.hidden = !(ui.timer && a); lockBody();
   if (el.hidden) { el.innerHTML = ''; return; }
-  const act = actOf(a.act) || { name: '已刪除的活動', icon: 'hex', diff: 1, type: 'timer' }, over = !a.focus && elapsed(a) >= a.min * 60000;
+  const act = actOf(a.act) || { name: '已刪除的活動', icon: 'hex', diff: 1, type: 'timer' }, over = !a.focus && elapsed(a) >= goalMs(a);
   el.className = a.broken ? 'broken' : over ? 'full' : '';
   const g = gainOf(act, a.min, a.focus);
   el.innerHTML = `<div class="t-fill"></div><div class="t-in">
-    <div class="t-top">${ico(a.focus ? 'lock' : act.icon)}<div style="flex:1"><h2>${esc(act.name)}</h2><p>${a.focus ? '專注模式' : '一般計時'}，目標 ${a.min} 分鐘</p></div>${a.focus ? '' : `<button class="ib" data-a="min" aria-label="縮小計時畫面">${ico('down')}</button>`}</div>
+    <div class="t-top">${ico(a.focus ? 'lock' : act.icon)}<div style="flex:1"><h2>${esc(act.name)}</h2><p>${a.open ? `每分鐘 ${RATE[act.diff]} EXP` : `${a.focus ? '專注模式' : '一般計時'}，目標 ${a.min} 分鐘`}</p></div>${a.focus ? '' : `<button class="ib" data-a="min" aria-label="縮小計時畫面">${ico('down')}</button>`}</div>
     <div class="t-mid">${a.broken
       ? `<div class="t-time">00:00</div><p class="t-note">你離開了畫面，${hms(a.broken)} 的進度已歸零。深呼吸一下，從頭再來一次。</p>`
-      : `<div class="t-time">${clock(a)}</div><p class="t-note">${a.focus ? '切換到其他畫面或關閉螢幕，進度就會歸零。' : over ? '已達標，可以領取經驗值，或繼續累計。' : a.run ? '可以關閉螢幕或使用其他 App，時間會照算。' : '暫停中'}</p><p class="t-note" id="t-wake" ${ui.noWake && a.focus ? '' : 'hidden'} style="color:#ffc4b7">這支手機無法自動保持螢幕開啟，請先把自動鎖定時間調長。</p>`}
+      : `<div class="t-time">${clock(a)}</div><p class="t-note">${a.focus ? '切換到其他畫面或關閉螢幕，進度就會歸零。' : over ? (a.open ? `一次最多計 ${a.open / 60} 小時，已停止累計。` : '已達標，可以領取經驗值，或繼續累計。') : a.run ? '可以關閉螢幕或使用其他 App，時間會照算。' : '暫停中'}</p><p class="t-note" id="t-wake" ${ui.noWake && a.focus ? '' : 'hidden'} style="color:#ffc4b7">這支手機無法自動保持螢幕開啟，請先把自動鎖定時間調長。</p>`}
     </div>
-    ${a.broken ? '' : `<div class="gain"><span>${over ? '現在領取' : '完成可得'}</span><b>+${over ? gainOf(act, Math.floor(Math.min(elapsed(a), capMs(a)) / 60000), false).exp : g.exp}</b></div>`}
+    ${a.broken ? '' : `<div class="gain"><span>${a.open ? `目前獲得${streakPct() ? `，含連續加成 ${streakPct()}%` : ''}` : over ? '現在領取' : '完成可得'}</span><b ${a.open || over ? 'id="t-exp"' : ''}>+${a.open || over ? gainOf(act, doneMin(a), false).exp : g.exp}</b></div>`}
     <div class="btns ${a.focus && !a.broken ? '' : 'two'}">${a.broken ? '<button class="btn" data-a="quit">先休息</button><button class="btn pri" data-a="again">重新開始</button>'
       : a.focus ? '<button class="btn" data-a="giveup">放棄</button>'
-      : `<button class="btn" data-a="pause">${a.run ? '暫停' : '繼續'}</button><button class="btn ${over ? 'pri' : 'lite'}" data-a="finish">${over ? '領取經驗值' : '結束'}</button>`}</div></div>`;
+      : `<button class="btn" data-a="pause">${a.run ? '暫停' : '繼續'}</button><button class="btn ${over || a.open ? 'pri' : 'lite'}" data-a="finish">${over && !a.open ? '領取經驗值' : '結束'}</button>`}</div></div>`;
   if (!a.broken) tick();
 }
 const lockBody = () => document.body.classList.toggle('locked', !$('#timer').hidden || !$('#sheet').hidden || !$('#over').hidden);
@@ -682,7 +689,7 @@ function sheetHtml(o) {
     <p class="sub">分類</p>${chipSet(Object.entries(CATS).map(([k, c]) => [k, c.name]), e.cat, 'ecat')}
     <p class="sub">方式</p>${chipSet([['timer', '計時'], ['check', '每天打卡一次']], e.type, 'etype')}
     <p class="sub">難度</p>${chipSet([1, 2, 3, 4, 5].map(n => [n, String(n)]), e.diff, 'ediff')}
-    ${e.type === 'timer' ? `<p class="sub">預設時間</p>${chipSet([10, 15, 20, 30, 45, 60].map(n => [n, n + ' 分']), e.min, 'emin')}` : ''}
+    ${e.type === 'timer' && e.cat !== 'move' ? `<p class="sub">預設時間</p>${chipSet([10, 15, 20, 30, 45, 60].map(n => [n, n + ' 分']), e.min, 'emin')}` : ''}
     <div class="gain"><span>${e.type === 'timer' ? '每分鐘' : '每次'}</span><b>+${e.type === 'timer' ? RATE[e.diff] : CHECK[e.diff]}</b></div>
     <div class="btns ${e.id ? 'two' : ''}">${e.id ? '<button class="btn warn" data-a="edel">刪除</button>' : ''}<button class="btn pri" data-a="esave">儲存</button></div>`;
   }
@@ -696,6 +703,11 @@ function sheetHtml(o) {
     <div class="btns two"><button class="btn" data-a="drink" data-n="-${S.cup}" ${waterMl() ? '' : 'disabled'}>減 ${S.cup}</button><button class="btn pri" data-a="drink" data-n="${S.cup}">加 ${S.cup}</button></div><div class="btns" style="margin-top:8px"><button class="btn" data-a="goal">每日目標 ${S.goal} ml</button></div>`;
   if (a.type === 'check') { const d = doneToday(a.id).length; return `${head}${info}<div class="gain"><span>${d ? '今天已完成' : pct ? `含連續加成 ${pct}%` : '完成可得'}</span><b>+${d ? doneToday(a.id)[0].exp : gainOf(a).exp}</b></div><div class="btns"><button class="btn ${d ? '' : 'pri'}" data-a="checkin" data-id="${esc(a.id)}">${d ? '取消今天的打卡' : '完成'}</button></div>`; }
   const g = gainOf(a, o.min, o.focus);
+  if (counts(a)) return `${head}${info}
+    <div class="btns"><button class="btn pri" data-a="start">開始計時</button></div>
+    <p class="sub">已經做完的話，選分鐘數補登</p>${chipSet([15, 30, 45, 60, 90, 120].map(n => [n, String(n)]), o.min, 'dur')}
+    <div class="stepper"><button data-a="step" data-n="-5" aria-label="減 5 分鐘">−</button><div>${o.min}<small>分鐘</small></div><button data-a="step" data-n="5" aria-label="加 5 分鐘">+</button></div>
+    <div class="btns" style="margin-top:8px"><button class="btn" data-a="manual">補登 ${o.min} 分鐘，+${g.exp} EXP</button></div>`;
   return `${head}${info}
     <p class="sub">時間</p>${chipSet([10, 15, 25, 30, 45, 60, 90].map(n => [n, String(n)]), o.min, 'dur')}
     <div class="stepper"><button data-a="step" data-n="-5" aria-label="減 5 分鐘">−</button><div>${o.min}<small>分鐘</small></div><button data-a="step" data-n="5" aria-label="加 5 分鐘">+</button></div>
@@ -735,9 +747,8 @@ function showResult(r, again) {
   ui.repeat = again;
 }
 function showLevel(a, b) {
-  const rk = nameFor(RANKS, b), up = rk !== nameFor(RANKS, a);
   buzz([60, 60, 160]); chime();
-  showOver('lvup', `<h2>等級提升</h2><div class="o-body"><div class="o-big">${b}</div><div class="lines"><div><span>等級</span><b>${a} → ${b}</b></div><div><span>${up ? '晉升階級' : '階級'}</span><b>${rk}</b></div><div><span>下一級需要</span><b>${need(b)} EXP</b></div></div></div><div class="btns"><button class="btn" data-a="over">繼續前進</button></div>`);
+  showOver('lvup', `<h2>等級提升</h2><div class="o-body"><div class="o-big">${b}</div><div class="lines"><div><span>等級</span><b>${a} → ${b}</b></div><div><span>下一級需要</span><b>${need(b)} EXP</b></div></div></div><div class="btns"><button class="btn" data-a="over">繼續前進</button></div>`);
 }
 let toastT = 0, undoFn = null;
 function clearToast() { clearTimeout(toastT); undoFn = null; $('#toast').innerHTML = ''; }
@@ -783,7 +794,7 @@ const A = {
   tab(d) { ui.tab = d.k; ui.month = ui.day = ui.bm = ui.bd = ui.bcal = null; ui.ball = ui.more = ui.wAll = false; ui.pi = null; render(); scrollTo(0, 0); },
   filter(d) { ui.filter = d.k; render(); },
   open(d) { openAct(d.id); },
-  quick(d) { const a = actOf(d.id); a.type === 'water' ? drink(S.cup) : a.type === 'check' ? quickCheck(d.id) : openAct(d.id); },
+  quick(d) { const a = actOf(d.id); a.type === 'water' ? drink(S.cup) : a.type === 'check' ? quickCheck(d.id) : counts(a) && !T() ? startTimer(a.id) : openAct(d.id); },
   goal() { openSheet({ k: 'goal', goal: S.goal, kg: lastKg() || '', ex: S.body.ex || '', hot: S.body.hot, res: '' }); },
   gstep(d) { keepGoal(); O().goal = clamp(O().goal + +d.n, 500, 6000); drawSheet(); },
   hot() { keepGoal(); O().hot = !O().hot; drawSheet(); },
@@ -830,12 +841,12 @@ const A = {
   drink(d) { drink(+d.n); },
   checkin(d) { closeSheet(); quickCheck(d.id); },
   dur(d) { O().min = +d.k; drawSheet(); },
-  step(d) { O().min = clamp(O().min + +d.n, MIN_MINUTES, 180); drawSheet(); },
+  step(d) { const a = actOf(O().id); O().min = clamp(O().min + +d.n, MIN_MINUTES, a && counts(a) ? capOf(a) : 180); drawSheet(); },
   focus() { O().focus = !O().focus; drawSheet(); },
   start() { const o = O(); startTimer(o.id, o.min, o.focus); },
   manual() { const o = O(); S.last[o.id] = { min: o.min, focus: o.focus }; closeSheet(); const r = award(actOf(o.id), { min: o.min }); announce(r, () => removeLog(r.log.id)); },
   timer() { openTimer(); }, min() { ui.timer = false; drawTimer(); render(); }, pause() { pauseTimer(); },
-  finish() { if (elapsed() < MIN_MINUTES * 60000) confirmBox({ title: '現在結束？', text: `未滿 ${MIN_MINUTES} 分鐘，不會獲得經驗值。`, no: '繼續計時', yes: '結束', danger: true, fn: finishTimer }); else finishTimer(); },
+  finish() { if (doneMin(T()) < leastMin(T())) confirmBox({ title: '現在結束？', text: `未滿 ${leastMin(T())} 分鐘，不會獲得經驗值。`, no: '繼續計時', yes: '結束', danger: true, fn: finishTimer }); else finishTimer(); },
   giveup() { confirmBox({ title: '放棄這次專注？', text: '目前的進度會歸零，不會獲得經驗值。', no: '繼續專注', yes: '放棄', danger: true, fn: endTimer }); },
   quit() { endTimer(); }, again() { restartFocus(); },
   repeat() { const a = ui.repeat; afterOver = null; $('#over').hidden = true; startTimer(a.act, a.min, a.focus); lockBody(); },

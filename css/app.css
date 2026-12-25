@@ -38,7 +38,6 @@ h2 { font-size: 17px; font-weight: 700; }
 .g-lv { font-size: 80px; line-height: .8; font-weight: 700; letter-spacing: -.03em; display: flex; align-items: flex-end; gap: 6px; }
 .g-lv small { font-size: 22px; line-height: 1; letter-spacing: 0; }
 .g-side { min-width: 0; text-align: right; line-height: 1.25; }
-.g-rank { font-size: 19px; font-weight: 700; }
 .g-exp { font-size: 25px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
 .g-exp span { font-size: 16px; }
 .g-next { font-size: 13px; }
@@ -385,11 +384,11 @@ body.locked #toast { bottom: calc(72px + var(--sb)); }
 
 /* ───── 各畫面的高度：常看的內容盡量放進一個手機畫面 ───── */
 body { padding-bottom: calc(66px + var(--sb)); } nav button { height: 56px; } #activebar button { bottom: calc(56px + var(--sb)); height: 52px; } body.has-active { padding-bottom: calc(120px + var(--sb)); }
-.gauge { height: calc(86px + var(--st)); } .g-layer { padding: calc(9px + var(--st)) 18px 10px; } .g-lv { font-size: 62px; } .g-lv small { font-size: 18px; } .g-rank { font-size: 16px; line-height: 1.2; } .g-exp { font-size: 22px; } .g-exp span { font-size: 14px; } .g-next { font-size: 12px; }
+.gauge { height: calc(86px + var(--st)); } .g-layer { padding: calc(9px + var(--st)) 18px 10px; } .g-lv { font-size: 62px; } .g-lv small { font-size: 18px; } .g-exp { font-size: 22px; } .g-exp span { font-size: 14px; } .g-next { font-size: 12px; }
 .strip { margin-bottom: 10px; } .strip div { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; white-space: nowrap; } .strip b { font-size: 16px; }
 .head { align-items: center; margin: 12px 0 5px; } .head h2 { font-size: 16px; } .head h2 small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--dim); } .hb { display: flex; align-items: center; gap: 4px; min-height: 40px; margin: -9px -8px -9px 0; padding: 0 8px; font-size: 14px; color: #9fdcf7; } .hb svg { width: 15px; height: 15px; }
 main > .sub { margin: 8px 0 5px; font-size: 13px; } main .btn { min-height: 44px; font-size: 15px; } main .empty { padding: 12px 14px; } main .empty.none { padding: 26px 14px; } .tip { margin-bottom: 8px; } .tip button:first-child { padding: 8px 8px 8px 12px; }
-.water, .fcard { padding: 8px 12px 0; } .water .w-top p { flex: 1; margin-left: 12px; font-size: 13px; color: #c9cdd0; white-space: nowrap; } .water .w-top b { font-size: 20px; line-height: 1.2; color: var(--ink); } .water .w-top span { margin-left: 8px; } .w-top h2 { font-size: 16px; } .w-top button { white-space: nowrap; }
+.water, .fcard { padding: 8px 12px 0; } .w-top h2 { flex: none; white-space: nowrap; } .water .w-top p { flex: 1; margin-left: 12px; font-size: 13px; color: #c9cdd0; white-space: nowrap; } .water .w-top b { font-size: 20px; line-height: 1.2; color: var(--ink); } .water .w-top span { margin-left: 8px; } .w-top h2 { font-size: 16px; } .w-top button { white-space: nowrap; }
 .water .w-bot { margin: 4px -12px 0; align-items: flex-end; } .water .w-bts { flex: 1; min-width: 0; padding: 0 6px 8px 12px; } .water .bts { gap: 5px 6px; } .water .bt { width: 25px; height: 54px; } .water .many .bt { width: 19px; height: 41px; } .water .w-min, .water .w-add { min-height: 48px; align-self: flex-end; flex: none; } .water .w-min { width: 50px; } .water .w-add { width: 92px; font-size: 19px; } .water .w-bot span { font-size: inherit; } .water .bts { display: flex; }
 .meals { grid-template-columns: repeat(var(--n, 5), 1fr); padding: 5px 0 8px; } .meals button { min-height: 50px; gap: 1px; border-top-width: 2px; font-size: 13px; } .meals b { font-size: 17px; line-height: 20px; } .meals svg { height: 20px; } main > .meals { padding: 0; } main > .meals button { background: var(--panel); }
 .f-bot { margin: 0 -12px; } .f-bot > * { min-height: 36px; padding: 5px 4px 5px 12px; font-size: 12px; flex-wrap: nowrap; white-space: nowrap; flex: 1 1 auto; } .f-bot b { font-size: 17px; margin: 0 0 0 5px; } .f-bot button { min-height: 44px; font-size: 13px; flex: 0 1 auto; padding-right: 10px; }
