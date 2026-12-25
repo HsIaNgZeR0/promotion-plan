@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html { background: var(--bg); overflow-x: hidden; }
+html { background: var(--bg); overflow-x: hidden; touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* 禁止縮放 */
 body {
   font: 400 15px/1.5 Bender, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
   color: var(--ink); background: var(--bg); min-height: 100vh; min-height: 100dvh;
@@ -22,7 +22,7 @@ body {
 body.has-active { padding-bottom: calc(140px + var(--sb)); }
 body.locked { overflow: hidden; }
 button, input { font: inherit; color: inherit; }
-button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; border-radius: 0; }
+button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; border-radius: 0; }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: miter; flex: none; display: block; }
 h2 { font-size: 17px; font-weight: 700; }

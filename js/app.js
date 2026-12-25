@@ -908,6 +908,8 @@ document.addEventListener('keydown', e => {
   const f = { food: 'fadd', weight: 'kgsave', wday: 'wsave', body: 'psave' }[ui.sheet.k]; if (!f) return;
   e.preventDefault(); keepFields(); A[f]();
 });
+// iPhone 會忽略 viewport 的禁止縮放，要另外擋掉雙指手勢
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
 // 手機鍵盤跳出時，把面板推到鍵盤上方，按鈕才不會被蓋住
 function fitKeyboard(h) { const v = h > 120 ? Math.round(h) : 0; if (v === fitKeyboard.v) return; fitKeyboard.v = v; document.documentElement.style.setProperty('--kb', v + 'px'); const f = document.activeElement; if (v && f && f.closest && f.closest('.panel')) f.scrollIntoView({ block: 'nearest' }); }
 if (window.visualViewport) { const vv = window.visualViewport, fit = () => fitKeyboard(vv.scale > 1.01 ? 0 : window.innerHeight - vv.height - vv.offsetTop); vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }

@@ -1,5 +1,5 @@
 // 離線支援：有網路時抓最新版，沒網路時用上次存下來的版本。
-const CACHE = 'promotion-plan-13';
+const CACHE = 'promotion-plan-14';
 const FILES = ['./', 'index.html', 'manifest.json', 'css/app.css', 'js/data.js', 'js/ledger.js', 'js/app.js',
   'fonts/Bender-400.woff2', 'fonts/Bender-700.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
