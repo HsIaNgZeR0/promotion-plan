@@ -153,7 +153,9 @@ const tests = {
     assert.equal(y.tx.length, 1); assert.equal(y.tx[0].cat, 'out-other'); assert.equal(y.tx[0].note, '早餐 蛋餅'); assert.equal(y.cats[0].icon, 'grid'); assert.equal(y.cats.length, 3); assert.equal(y.recur.length, 1); assert.equal(y.recur[0].next, '2027-02-28');
   },
   '存檔讀不出來時保留原始內容'() { const st = { 'promotionPlan.v1': '{壞掉' }; boot(st); assert.equal(st['promotionPlan.v1.bad'], '{壞掉'); },
-  '等級曲線'() { const x = boot(); assert.equal(x.levelOf(59).lv, 1); assert.equal(x.levelOf(60).lv, 2); assert.deepEqual({ ...x.levelOf(140) }, { lv: 3, cur: 0, max: 100 }); },
+  '等級曲線'() { const x = boot(); assert.equal(x.levelOf(59).lv, 1); assert.equal(x.levelOf(60).lv, 2); assert.deepEqual({ ...x.levelOf(140) }, { lv: 3, cur: 0, max: 100 });
+    const at = n => { let t = 0; for (let i = 1; i < n; i++) t += Math.min(1000, 60 + 20 * (i - 1)); return t; };
+    assert.equal(x.levelOf(at(47)).max, 980); for (const n of [48, 49, 100, 1000]) assert.deepEqual({ ...x.levelOf(at(n)) }, { lv: n, cur: 0, max: 1000 }); assert.equal(x.levelOf(at(100) - 1).lv, 99); },
   '壞掉的備份不會被接受，危險內容會被整理'() { const x = boot(); for (const b of [null, 1, {}, { logs: 'x' }, []]) assert.equal(x.normalise(b), null); const s = x.normalise({ logs: [{ day: 'x', exp: 1, t: 1 }, { day: '2026-12-01', t: 1, exp: -9, cat: '<b>' }], custom: [{ id: 'a', name: 'b', cat: 'zz' }], cup: '"><script>' }); assert.equal(s.logs.length, 1); assert.equal(s.logs[0].exp, 0); assert.equal(s.custom.length, 0); assert.equal(s.cup, 500); }
 };
 let bad = 0;

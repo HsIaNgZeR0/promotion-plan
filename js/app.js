@@ -327,14 +327,13 @@ function viewHome() {
   const k = streak(), vis = acts().filter(a => !S.hidden.includes(a.id));
   const gained = sumBy(todayLogs(), l => l.exp), pct = streakPct();
   const [card, fcard] = ['water', 'food'].map(id => S.favs.includes(id) && !S.hidden.includes(id));
-  const list = vis.filter(a => ui.filter === 'fav' ? S.favs.includes(a.id) && !(card && a.id === 'water') && !(fcard && a.id === 'food') : ui.filter === 'all' || a.cat === ui.filter);
+  const list = vis.filter(a => ui.filter === 'fav' ? S.favs.includes(a.id) && !(card && a.id === 'water') && !(fcard && a.id === 'food') : a.cat === ui.filter);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const groups = ui.filter === 'all' ? Object.keys(CATS).map(c => [c, list.filter(a => a.cat === c)]).filter(g => g[1].length) : list.length ? [['', list]] : [];
   return `<div class="strip"><div>連續<b>${k.s} 天</b></div><div>今天<b>+${gained} EXP</b></div><div>加成<b>+${pct}%</b></div></div>
   ${!standalone && !S.tipOff ? `<div class="tip"><button data-a="install">加入手機主畫面，就能像 App 一樣開啟</button><button data-a="tipoff" aria-label="關閉提示">${ico('close')}</button></div>` : ''}
   ${card ? waterCard() : ''}${fcard ? foodCard() : ''}
-  <div class="chips tabs" id="tabs">${[['fav', '常用'], ['all', '全部'], ...Object.entries(CATS).map(([k, c]) => [k, c.name])].map(([k, n]) => `<button class="chip" data-a="filter" data-k="${k}" aria-pressed="${ui.filter === k}">${n}</button>`).join('')}</div>
-  ${groups.length ? groups.map(([c, l]) => (ui.filter === 'all' ? `<p class="sub">${CATS[c].name}</p>` : '') + `<div class="acts">${l.map(actRow).join('')}</div>`).join('') : `<p class="empty">${ui.filter === 'fav' ? '還沒有常用活動。點開任一活動，按星號就會出現在這裡。' : '這個分類目前沒有活動。'}</p>`}
+  <div class="chips tabs" id="tabs">${[['fav', '常用'], ...Object.entries(CATS).map(([k, c]) => [k, c.name])].map(([k, n]) => `<button class="chip" data-a="filter" data-k="${k}" aria-pressed="${ui.filter === k}">${n}</button>`).join('')}</div>
+  ${list.length ? `<div class="acts">${list.map(actRow).join('')}</div>` : `<p class="empty">${ui.filter === 'fav' ? '還沒有常用活動。點開任一活動，按星號就會出現在這裡。' : '這個分類目前沒有活動。'}</p>`}
   <button class="btn" data-a="new">新增自訂活動</button>`;
 }
 
