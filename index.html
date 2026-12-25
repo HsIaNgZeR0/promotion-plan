@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>晉升計畫</title>
+<meta name="description" content="把喝水、運動、深度學習變成看得見的等級成長。">
+<meta name="theme-color" content="#141517">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="晉升計畫">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="gauge" class="gauge" role="progressbar" aria-label="等級進度" aria-valuemin="0">
+  <div class="g-layer g-base"></div>
+  <div class="g-layer g-fill" aria-hidden="true"></div>
+</header>
+<main id="main"></main>
+<div id="activebar"></div>
+<div id="fab"></div>
+<nav id="nav" aria-label="主選單"></nav>
+<div id="timer" hidden></div>
+<div id="sheet" hidden></div>
+<div id="over" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script src="js/data.js"></script>
+<script src="js/ledger.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
